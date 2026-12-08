@@ -1,0 +1,24 @@
+# EC2(Ubuntu)에서 챗봇 서버를 상시 실행하는 systemd 서비스
+# 설치: sudo cp deploy/chatbot.service /etc/systemd/system/ && sudo systemctl enable --now chatbot
+# 로그 보기: journalctl -u chatbot -f   (request_received·db_save_success 같은 앱 로그가 여기 쌓인다)
+
+[Unit]
+Description=B7-1 AI chatbot (FastAPI + uvicorn)
+# 네트워크가 올라온 뒤에 시작해야 Gemini 호출이 첫 요청부터 된다
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+# root가 아니라 저장소를 clone한 ubuntu 계정으로 돌린다 — 앱이 뚫려도 서버 전체 권한은 안 넘어간다
+User=ubuntu
+# 저장소 맨 위에서 실행 — app/main.py의 load_dotenv()가 여기 있는 .env를 찾는다
+WorkingDirectory=/home/ubuntu/B7-1_TermProject
+# 포트 80 대신 8000 — 1024 아래 포트는 root만 열 수 있어서, 보안 그룹에 8000을 열어 두고 그대로 쓴다
+ExecStart=/home/ubuntu/B7-1_TermProject/.venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 8000
+# SSH를 끊어도 살아 있고(nohup·tmux와 달리) 죽으면 3초 뒤 다시 띄운다
+Restart=always
+RestartSec=3
+
+[Install]
+# 서버를 재부팅해도 자동으로 켜진다
+WantedBy=multi-user.target
