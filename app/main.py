@@ -32,7 +32,7 @@ async def log_request(request: Request, call_next):
 async def db_error(request: Request, exc: sqlite3.Error):
     return JSONResponse(
         status_code=500,
-        content={"error": "DB_ERROR", "message": "대화 기록을 처리하지 못했어요. 잠시 후 다시 시도해 주세요."},
+        content={"error": "DB_ERROR", "message": "데이터베이스 작업을 처리하지 못했어요. 잠시 후 다시 시도해 주세요."},
     )
 
 
