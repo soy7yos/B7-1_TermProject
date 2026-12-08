@@ -1,4 +1,5 @@
 import logging
+import sqlite3
 
 from dotenv import load_dotenv
 
@@ -8,6 +9,7 @@ load_dotenv()  # 아래 모듈들이 import될 때 키를 읽을 수 있게 .env
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 
 from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
 
 from app import auth, chat, history, pages
 from app.db import init_db
@@ -23,6 +25,15 @@ log = logging.getLogger(__name__)
 async def log_request(request: Request, call_next):
     log.info("request_received method=%s path=%s", request.method, request.url.path)
     return await call_next(request)
+
+
+# DB 오류를 여기서 한 번에 API 약속 모양으로 바꾼다 — chat.py·history.py가 각자 try를 두지 않아도 된다
+@app.exception_handler(sqlite3.Error)
+async def db_error(request: Request, exc: sqlite3.Error):
+    return JSONResponse(
+        status_code=500,
+        content={"error": "DB_ERROR", "message": "대화 기록을 처리하지 못했어요. 잠시 후 다시 시도해 주세요."},
+    )
 
 
 # 기능마다 라우터 파일을 따로 두고 여기선 등록만 한다 — 넷이 같은 파일을 고치다 충돌하지 않게
