@@ -4,7 +4,7 @@ from pydantic import BaseModel
 
 from app.ai import AIError, ask_ai
 from app.auth import get_current_user
-from app.db import save_chat
+from app.db import get_chats, save_chat
 
 router = APIRouter()
 
@@ -33,8 +33,11 @@ async def chat(body: ChatRequest, user_id: int = Depends(get_current_user)):
             },
         )
 
+    recent_chats = get_chats(user_id, 5)
+    # DB에서 최신순으로 받은 기록을 AI에는 대화 순서대로 전달한다.
+    history = [(row["question"], row["answer"]) for row in reversed(recent_chats)]
     try:
-        answer = await ask_ai([], body.message)
+        answer = await ask_ai(history, body.message)
     except AIError as exc:
         return JSONResponse(
             status_code=exc.status_code,
