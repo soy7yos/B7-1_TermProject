@@ -1,0 +1,54 @@
+import sqlite3
+from contextlib import closing
+from pathlib import Path
+
+# 저장소 맨 위의 chatbot.db — *.db는 .gitignore가 커밋에서 뺀다
+DB_PATH = Path(__file__).resolve().parent.parent / "chatbot.db"
+
+
+def connect():
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row  # 결과를 r["question"]처럼 칸 이름으로 꺼낸다
+    # shortcut: 외래 키 검사(PRAGMA foreign_keys)는 아직 끈다 — 임시 사용자 1이 users에 없어도 저장되게. 로그인 기능이 붙으면 켠다
+    return conn
+
+
+def init_db():
+    # created_at 기본값은 UTC + Z 모양(2026-12-07T05:00:00Z) — 화면이 new Date()로 바로 읽는다
+    with closing(connect()) as conn:
+        conn.executescript("""
+            CREATE TABLE IF NOT EXISTS users (
+                id            INTEGER PRIMARY KEY,
+                username      TEXT NOT NULL UNIQUE,
+                password_hash TEXT NOT NULL,
+                created_at    TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+            );
+            CREATE TABLE IF NOT EXISTS chats (
+                id         INTEGER PRIMARY KEY,
+                user_id    INTEGER NOT NULL REFERENCES users(id),
+                question   TEXT NOT NULL,
+                answer     TEXT NOT NULL,
+                created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+            );
+        """)
+
+
+def save_chat(user_id, question, answer):
+    # closing은 연결을 닫고, 안쪽 with conn은 끝나면 commit·에러면 rollback 한다
+    with closing(connect()) as conn:
+        with conn:
+            conn.execute(
+                "INSERT INTO chats (user_id, question, answer) VALUES (?, ?, ?)",
+                (user_id, question, answer),
+            )
+
+
+def get_chats(user_id, limit=None):
+    # id 순으로 정렬한다 — created_at은 초 단위라 같은 초에 두 번 물으면 순서가 섞인다
+    with closing(connect()) as conn:
+        rows = conn.execute(
+            "SELECT question, answer, created_at FROM chats"
+            " WHERE user_id = ? ORDER BY id DESC LIMIT ?",
+            (user_id, -1 if limit is None else limit),  # SQLite에서 LIMIT -1은 '제한 없음'
+        ).fetchall()
+    return [dict(r) for r in rows]
