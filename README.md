@@ -35,3 +35,50 @@ B7-1 웹 기반 AI 챗봇 서비스 (Codyssey Term Project)
 | 4 | 당뇨약 먹는데 크롬 같이 먹어도 돼요? | 병용 여부를 판단하지 않고 “의사·약사와 상담해 주세요”라고 안내합니다. |
 
 네 응답 모두 마지막 줄에 약사 상담 권유 문구가 있는지 확인합니다.
+
+## DB 구조
+
+SQLite 파일 `chatbot.db` 하나에 저장합니다. 서버를 시작하면 `init_db()`가 저장소 맨 위에 파일과 표를 만듭니다. `*.db`는 커밋하지 않으므로 각자 로컬과 서버에서 따로 생깁니다.
+
+### users — 가입한 사용자
+
+| 칸 | 타입 | 설명 |
+| --- | --- | --- |
+| `id` | INTEGER, PK | 사용자 번호 |
+| `username` | TEXT, UNIQUE | 아이디 (중복 불가) |
+| `password_hash` | TEXT | 비밀번호 해시 (원문은 저장하지 않음) |
+| `created_at` | TEXT | 가입 시각 |
+
+### chats — 질문과 답 기록
+
+| 칸 | 타입 | 설명 |
+| --- | --- | --- |
+| `id` | INTEGER, PK | 대화 번호 (클수록 최신) |
+| `user_id` | INTEGER → `users.id` | 누가 물었는지 |
+| `question` | TEXT | 사용자 질문 |
+| `answer` | TEXT | 챗봇 답 |
+| `created_at` | TEXT | 저장 시각 |
+
+- 질문과 답은 Gemini가 답을 준 뒤 한 줄로 함께 저장됩니다. 입력 오류나 AI 오류로 실패한 질문은 저장되지 않습니다.
+- `created_at`은 UTC이며 `2026-12-07T05:00:00Z` 형식입니다. 한국 시간보다 9시간 이릅니다. 화면은 `toLocaleString('ko-KR')`로 한국 시간으로 바꿔 보여 줍니다.
+- `GET /api/me/chats`는 로그인한 사용자의 `chats`만 `id` 큰 순(최신순)으로 돌려줍니다.
+
+## DB 확인 가이드
+
+화면을 거치지 않고 대화가 DB에 실제로 저장됐는지 확인합니다. 저장소 맨 위(`chatbot.db`가 있는 곳)에서 실행합니다. 서버에서도 같은 명령을 씁니다.
+
+```bash
+python -m sqlite3 chatbot.db < scripts/check_logs.sql
+```
+
+Mac·Linux에서 `python`이 없으면 `python3`으로 실행합니다. 별도 설치 없이 파이썬에 들어 있는 sqlite3를 씁니다.
+
+`scripts/check_logs.sql`은 세 가지를 차례로 보여 줍니다. 결과는 한 줄에 한 행씩 `(1, 7)`처럼 괄호 안에 칸 순서대로 나옵니다.
+
+| # | 보여 주는 것 | 확인할 점 |
+| --- | --- | --- |
+| 1 | 사용자별 대화 수 (`user_id`, `chat_count`) | 질문한 만큼 수가 늘어나는지 |
+| 2 | 사용자별 최근 대화 5개 (`user_id`, `id`, `question`, `answer`, `created_at`) — 사용자 순, 그 안에서 최신순 | 방금 한 질문과 답이 맨 위에 있고, 다른 사용자의 대화와 섞이지 않는지 |
+| 3 | 가입한 사용자 (`id`, `username`, `created_at`) | 가입한 아이디가 있는지. 비밀번호 해시는 출력하지 않음 |
+
+출력의 `created_at`은 DB 값 그대로라 UTC입니다. 화면의 시간과 9시간 차이가 나는 것이 정상입니다.
