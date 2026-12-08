@@ -44,6 +44,10 @@ async function loadHistory() {
   setSending(true); // 불러오는 동안 전송을 막아 새 대화가 지난 대화보다 위에 끼지 않게 한다
   try {
     const res = await fetch("/api/me/chats");
+    if (res.status === 401) { // 로그인이 풀렸다(만료·로그아웃) — 로그인 화면으로
+      location.href = "/login";
+      return;
+    }
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
       addMessage(data.message || "지난 대화를 불러오지 못했습니다.", "bot error");
@@ -80,6 +84,10 @@ form.addEventListener("submit", async (event) => {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ message: message }),
     });
+    if (res.status === 401) { // 로그인이 풀렸다 — 질문은 저장되지 않았으니 로그인 화면으로 보낸다
+      location.href = "/login";
+      return;
+    }
     const data = await res.json().catch(() => ({})); // 본문이 JSON이 아니어도 멈추지 않게
 
     if (res.ok) {
