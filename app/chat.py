@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
-from app.ai import ask_ai
+from app.ai import AIError, ask_ai
 from app.auth import get_current_user
 from app.db import save_chat
 
@@ -33,7 +33,13 @@ async def chat(body: ChatRequest, user_id: int = Depends(get_current_user)):
             },
         )
 
-    answer = await ask_ai([], body.message)  # 지난 대화(history)는 문맥 담당(이슈 #3)이 채운다
+    try:
+        answer = await ask_ai([], body.message)
+    except AIError as exc:
+        return JSONResponse(
+            status_code=exc.status_code,
+            content={"error": exc.error, "message": exc.message},
+        )
     # 답을 받은 뒤에 저장한다 — AI가 실패하면 여기까지 오지 않아 실패한 질문은 남지 않는다
     # SQLite 저장은 몇 ms라 동기 함수로 둔다. 서버를 오래 붙잡는 건 AI 대기뿐이다
     save_chat(user_id, body.message, answer)
