@@ -125,7 +125,7 @@ async def login_page(request: Request):
 
 
 @router.post("/login", response_class=HTMLResponse)
-async def login(
+def login(
     request: Request,
     username: str = Form(...),
     password: str = Form(...),
@@ -167,7 +167,7 @@ async def signup_page(request: Request):
 
 
 @router.post("/signup", response_class=HTMLResponse)
-async def signup(
+def signup(
     request: Request,
     username: str = Form(...),
     password: str = Form(...),
