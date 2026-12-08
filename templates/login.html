@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>로그인 | AI 챗봇</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      min-height: 100vh;
+      margin: 0;
+      padding: 24px;
+      display: grid;
+      place-items: center;
+      font-family: -apple-system, "Segoe UI", "Malgun Gothic", sans-serif;
+      background: #f4f5f7;
+      color: #222;
+    }
+    .login-card {
+      width: 100%;
+      max-width: 400px;
+      padding: 32px;
+      border: 1px solid #e3e5e8;
+      border-radius: 12px;
+      background: #fff;
+    }
+    h1 { margin: 0 0 8px; font-size: 24px; }
+    .description { margin: 0 0 24px; color: #666; }
+    .field { margin-bottom: 16px; }
+    label { display: block; margin-bottom: 6px; font-weight: 600; }
+    input {
+      width: 100%;
+      padding: 11px 12px;
+      border: 1px solid #ccd0d5;
+      border-radius: 8px;
+      font: inherit;
+    }
+    input:focus { outline: 2px solid #2f6fed; outline-offset: 1px; }
+    button {
+      width: 100%;
+      margin-top: 4px;
+      padding: 11px 16px;
+      border: 0;
+      border-radius: 8px;
+      background: #2f6fed;
+      color: #fff;
+      font: inherit;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .error {
+      margin: 0 0 16px;
+      color: #b42318;
+    }
+    .signup { margin: 20px 0 0; text-align: center; color: #666; }
+    a { color: #2f6fed; }
+    @media (max-width: 480px) {
+      body { padding: 16px; }
+      .login-card { padding: 24px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="login-card">
+    <h1>로그인</h1>
+    <p class="description">가입한 아이디와 비밀번호로 로그인해 주세요. 아직 계정이 없다면 아래 회원가입 링크에서 계정을 만들 수 있습니다.</p>
+
+    {% if error %}
+    <p class="error" role="alert">{{ error }}</p>
+    {% endif %}
+
+    <form action="/login" method="post">
+      <div class="field">
+        <label for="username">아이디</label>
+        <input id="username" name="username" type="text" autocomplete="username" required>
+      </div>
+      <div class="field">
+        <label for="password">비밀번호</label>
+        <input id="password" name="password" type="password" autocomplete="current-password" required>
+      </div>
+      <button type="submit">로그인</button>
+    </form>
+
+    <p class="signup">계정이 없으신가요? <a href="/signup">회원가입</a></p>
+  </main>
+</body>
+</html>

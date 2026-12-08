@@ -8,7 +8,7 @@ load_dotenv()  # 아래 모듈들이 import될 때 키를 읽을 수 있게 .env
 # 모든 모듈이 같은 모양(시간 수준 모듈 이벤트 key=value)으로 찍게 여기서 한 번만 정한다
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 
 from app import auth, chat, history, pages
@@ -18,6 +18,21 @@ init_db()  # 서버가 뜰 때 표가 없으면 만든다 (IF NOT EXISTS라 다�
 
 app = FastAPI(title="B7-1 AI 챗봇")
 log = logging.getLogger(__name__)
+
+
+@app.exception_handler(HTTPException)
+async def http_error(request: Request, exc: HTTPException):
+    if exc.status_code == 401:
+        return JSONResponse(
+            status_code=401,
+            content={"error": "UNAUTHORIZED", "message": str(exc.detail)},
+            headers=exc.headers,
+        )
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={"detail": exc.detail},
+        headers=exc.headers,
+    )
 
 
 # 미들웨어는 모든 요청이 라우터보다 먼저 지나는 자리라, 기능 파일을 안 고치고 한 곳에서 요청 수신을 남긴다
@@ -32,7 +47,7 @@ async def log_request(request: Request, call_next):
 async def db_error(request: Request, exc: sqlite3.Error):
     return JSONResponse(
         status_code=500,
-        content={"error": "DB_ERROR", "message": "대화 기록을 처리하지 못했어요. 잠시 후 다시 시도해 주세요."},
+        content={"error": "DB_ERROR", "message": "데이터베이스 작업을 처리하지 못했어요. 잠시 후 다시 시도해 주세요."},
     )
 
 

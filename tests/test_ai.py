@@ -137,9 +137,11 @@ class ChatAIErrorTests(unittest.TestCase):
         folder = self.enterContext(TemporaryDirectory())
         self.enterContext(patch.object(db, "DB_PATH", Path(folder) / "test.db"))
         db.init_db()
+        db.create_user("test-user", "test-hash")
 
         app = FastAPI()
         app.include_router(chat.router)
+        app.dependency_overrides[chat.get_current_user] = lambda: 1
         client = self.enterContext(TestClient(app))
         for error_type, status, code in (
             (ai.AITimeout, 504, "AI_TIMEOUT"),
