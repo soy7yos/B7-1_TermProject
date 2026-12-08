@@ -1,6 +1,9 @@
 # B7-1_TermProject
 B7-1 웹 기반 AI 챗봇 서비스 (Codyssey Term Project)
 
+- 서비스 주소: http://52.79.236.163:8000 (가입 → 로그인 → 질문)
+- 저장소: https://github.com/soy7yos/B7-1_TermProject — `develop`에서 통합, `main`이 배포본
+
 ## 프로젝트 개요
 
 ### 문제
@@ -146,3 +149,127 @@ Mac·Linux에서 `python`이 없으면 `python3`으로 실행합니다. 별도 �
 | 3 | 가입한 사용자 (`id`, `username`, `created_at`) | 가입한 아이디가 있는지. 비밀번호 해시는 출력하지 않음 |
 
 출력의 `created_at`은 DB 값 그대로라 UTC입니다. 화면의 시간과 9시간 차이가 나는 것이 정상입니다.
+
+## 시스템 구조
+
+```
+브라우저  templates/chat.html · login.html + static/chat.js
+   │  폼 전송(가입·로그인) · fetch(POST /chat, GET /api/me/chats) · 세션 쿠키
+   ▼
+FastAPI  app/main.py  라우터 등록 · 미들웨어(요청 수신 로그, JSON charset) · 오류 처리기(401, 500)
+   ├─ pages.py    GET /                채팅 화면 (로그인 안 했으면 /login으로)
+   ├─ auth.py     /signup /login /logout · get_current_user
+   ├─ chat.py     POST /chat           입력 검증 → 최근 5쌍 조회 → ask_ai → save_chat
+   └─ history.py  GET /api/me/chats    내 대화 최신순
+        │                                  │
+        ▼                                  ▼
+   app/ai.py → Gemini API             app/db.py → chatbot.db (SQLite)
+   (30초 타임아웃)                     (users · chats)
+```
+
+| 파일 | 역할 |
+| --- | --- |
+| `app/main.py` | 앱을 만들고 기능별 라우터를 등록만 합니다. 모든 요청이 지나는 미들웨어에서 요청 수신 로그를 남기고, DB 오류·로그인 필요를 API 약속 모양(`{"error", "message"}`)으로 바꿉니다 |
+| `app/pages.py` | 채팅 화면을 내줍니다. 로그인하지 않았으면 `/login`으로 보냅니다 |
+| `app/auth.py` | 가입·로그인·로그아웃, 비밀번호 해시, 세션 쿠키 확인(`get_current_user`) |
+| `app/chat.py` | 질문을 받아 검증하고, 최근 대화 5쌍과 함께 AI에 넘긴 뒤 답을 저장합니다 |
+| `app/ai.py` | Gemini를 비동기로 호출한다(`client.aio` + `await`). 시간 초과·한도 초과·그 밖의 실패를 구분합니다 |
+| `app/history.py` | 로그인한 사용자의 대화만 돌려줍니다 |
+| `app/db.py` | 표를 만들고(`init_db`), 저장(`save_chat`)·조회(`get_chats`)합니다 |
+
+`POST /chat` 한 번의 흐름: 요청 수신 로그 → 로그인 확인 → 빈 입력·1,000자 검사(실패하면 AI를 부르지 않고 400) → 내 최근 대화 5쌍 조회 → Gemini 호출(30초) → 답을 받은 뒤에만 DB 저장 → `{"answer"}` 반환. AI가 실패하면 저장까지 가지 않으므로 실패한 질문은 기록에 남지 않습니다.
+
+기능마다 파일을 나눈 이유: 네 사람이 각자 자기 파일만 고치면 같은 줄을 동시에 고칠 일이 줄어듭니다. `main.py`는 등록만 하므로 거의 바뀌지 않습니다.
+
+## 실행 방법
+
+Python 3.12 이상이 필요합니다.
+
+### 로컬
+
+```bash
+git clone https://github.com/soy7yos/B7-1_TermProject.git
+cd B7-1_TermProject
+git switch develop
+
+# Windows
+python -m venv .venv
+.venv\Scripts\activate
+# Mac
+python3 -m venv .venv
+source .venv/bin/activate
+
+pip install -r requirements.txt
+cp .env.example .env          # Windows: copy .env.example .env → 아래 "환경 변수"대로 값 채우기
+uvicorn app.main:app --reload
+```
+
+http://127.0.0.1:8000 을 열면 로그인 화면이 나옵니다. 가입한 뒤 질문합니다. API는 http://127.0.0.1:8000/docs 에서 직접 호출할 수 있습니다. `chatbot.db`는 첫 실행 때 저장소 맨 위에 생깁니다.
+
+테스트: `python -m unittest tests.test_ai` (Mac은 `python3`). 진짜 Gemini와 로그인 없이 가짜 AI·테스트 사용자로 돕니다.
+
+### 서버 (AWS EC2, Ubuntu 24.04)
+
+보안 그룹은 SSH 22를 관리자 IP에만, TCP 8000을 전체에 엽니다.
+
+```bash
+sudo apt update && sudo apt install -y python3-venv git
+git clone https://github.com/soy7yos/B7-1_TermProject.git
+cd B7-1_TermProject
+python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+cp .env.example .env && nano .env && chmod 600 .env
+sudo cp deploy/chatbot.service /etc/systemd/system/
+sudo systemctl daemon-reload && sudo systemctl enable --now chatbot
+```
+
+[`deploy/chatbot.service`](deploy/chatbot.service)가 uvicorn을 `--host 0.0.0.0 --port 8000`으로 상시 실행합니다. SSH를 끊거나 서버를 재부팅해도 다시 뜨고, 죽으면 3초 뒤 다시 띄웁니다.
+
+| 할 일 | 명령 |
+| --- | --- |
+| 새 코드 반영 | `git pull && sudo systemctl restart chatbot` |
+| 상태 보기 | `sudo systemctl status chatbot` |
+| 로그 보기 | `journalctl -u chatbot -f` |
+
+## 환경 변수
+
+저장소 맨 위의 `.env`에 둡니다. `app/main.py`가 시작할 때 `load_dotenv()`로 읽습니다. 이름만 [`.env.example`](.env.example)에 있고 값은 각자 채웁니다.
+
+| 이름 | 쓰는 곳 | 값 만드는 법 |
+| --- | --- | --- |
+| `GEMINI_API_KEY` | `app/ai.py` — Gemini 호출 | Google AI Studio에서 API 키 발급 |
+| `SESSION_SECRET_KEY` | `app/auth.py` — 세션 쿠키 서명 | `python -c "import secrets; print(secrets.token_hex(32))"` 결과 |
+
+`GEMINI_API_KEY`가 없으면 질문할 때 `502 AI_ERROR`가 납니다. `SESSION_SECRET_KEY`가 없으면 로그인을 처리하지 못합니다.
+
+## 민감정보 관리
+
+- 키는 코드와 문서에 쓰지 않고 `.env`에서만 읽습니다. `.env`는 `.gitignore`에 있어 커밋되지 않습니다. 저장소에는 이름만 적은 `.env.example`이 있습니다.
+- `*.db`도 `.gitignore`에 있습니다. 사용자 아이디와 대화가 들어 있어서입니다.
+- 서버의 `.env`는 `chmod 600`으로 서버 계정(`ubuntu`)만 읽을 수 있습니다.
+- 비밀번호는 원문을 저장하지 않고 `pbkdf2_sha256` 해시만 저장합니다.
+- Gemini 무료 등급을 쓰므로 질문에 실제 개인정보를 넣지 않습니다.
+
+## 로그
+
+모든 로그는 `시간 수준 모듈 이벤트 key=value` 한 줄입니다. 서버에서는 `journalctl -u chatbot`에 쌓입니다. 질문 내용과 답은 로그에 남기지 않습니다.
+
+| 이벤트 | 남기는 곳 | 뜻 |
+| --- | --- | --- |
+| `request_received method= path=` | `app/main.py` 미들웨어 | 요청을 받음 |
+| `ai_call_start` | `app/ai.py` | Gemini 호출 시작 |
+| `ai_call_success latency_ms=` | `app/ai.py` | 답을 받음, 걸린 시간 |
+| `ai_call_failure error= latency_ms=` | `app/ai.py` | `AI_TIMEOUT`·`AI_BUSY`·`AI_ERROR` 중 무엇으로 실패했는지 |
+| `db_save_success user_id= chat_id=` | `app/db.py` | 질문·답 저장 성공 |
+| `db_save_fail user_id=` | `app/db.py` | 저장 실패, 원인(traceback) 포함 |
+
+서버에서 질문 하나를 처리한 로그 (요청 → AI → DB 저장 → 200):
+
+![질문 하나의 서버 로그](docs/logs/server_log_chat.png)
+
+입력 검증(빈 입력·1,000자 초과)에 걸린 질문은 AI를 부르지 않고 400으로 끝납니다:
+
+![입력 검증 400 로그](docs/logs/server_log_400.png)
+
+서버 DB를 [DB 확인 가이드](#db-확인-가이드)의 쿼리로 조회한 결과:
+
+![check_logs.sql 결과](docs/logs/server_check_logs.png)
