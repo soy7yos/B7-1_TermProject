@@ -2,6 +2,7 @@ import asyncio
 import json
 import os
 import unittest
+from contextlib import closing
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
@@ -17,6 +18,7 @@ except ImportError:
     import httpx as http
 
 from app import ai, chat, db
+from app.auth import get_current_user
 
 
 class AskAITests(unittest.IsolatedAsyncioTestCase):
@@ -137,8 +139,14 @@ class ChatAIErrorTests(unittest.TestCase):
         folder = self.enterContext(TemporaryDirectory())
         self.enterContext(patch.object(db, "DB_PATH", Path(folder) / "test.db"))
         db.init_db()
+        with closing(db.connect()) as conn, conn:
+            conn.execute(
+                "INSERT INTO users (id, username, password_hash) VALUES (?, ?, ?)",
+                (1, "test-user", "unused-test-hash"),
+            )
 
         app = FastAPI()
+        app.dependency_overrides[get_current_user] = lambda: 1
         app.include_router(chat.router)
         client = self.enterContext(TestClient(app))
         for error_type, status, code in (
