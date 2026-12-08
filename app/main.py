@@ -36,6 +36,14 @@ async def db_error(request: Request, exc: sqlite3.Error):
     )
 
 
+@app.exception_handler(auth.AuthenticationRequired)
+async def authentication_required(request: Request, exc: auth.AuthenticationRequired):
+    return JSONResponse(
+        status_code=401,
+        content={"error": "AUTH_REQUIRED", "message": exc.detail},
+    )
+
+
 # 기능마다 라우터 파일을 따로 두고 여기선 등록만 한다 — 넷이 같은 파일을 고치다 충돌하지 않게
 app.include_router(pages.router)
 app.include_router(auth.router)
