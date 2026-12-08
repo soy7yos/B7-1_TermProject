@@ -68,11 +68,17 @@ B7-1 웹 기반 AI 챗봇 서비스 (Codyssey Term Project)
 | --- | --- | --- |
 | `400` | `EMPTY_INPUT` | 질문이 비었거나 공백만 있는 경우 |
 | `400` | `TOO_LONG` | 질문이 1,000자를 초과한 경우 |
-| `401` | 인증 PR에서 확정 | 로그인하지 않은 경우. 현재 `develop`에서는 아직 반환하지 않습니다. |
+| `401` | `AUTH_REQUIRED` | 로그인 세션이 없거나 유효하지 않은 경우 |
 | `429` | `AI_BUSY` | Gemini 사용 한도를 초과한 경우. 1분 뒤 다시 시도하도록 안내합니다. |
 | `500` | `DB_ERROR` | 대화 기록을 조회하거나 저장하는 중 DB 오류가 발생한 경우 |
 | `502` | `AI_ERROR` | Gemini 호출이 다른 이유로 실패했거나 답변이 비어 있는 경우 |
 | `504` | `AI_TIMEOUT` | Gemini 응답이 30초 제한을 넘겼거나 Gemini가 시간 초과를 반환한 경우 |
+
+`401 AUTH_REQUIRED` 응답 예시
+
+```json
+{"error": "AUTH_REQUIRED", "message": "로그인이 필요합니다."}
+```
 
 ### `GET /api/me/chats`
 
@@ -92,7 +98,7 @@ B7-1 웹 기반 AI 챗봇 서비스 (Codyssey Term Project)
 
 `created_at`은 UTC 시각입니다. 응답은 `Z`로 끝나는 형식을 사용하고, 화면에서는 `new Date(created_at).toLocaleString('ko-KR')`로 표시합니다.
 
-DB 조회에 실패하면 `500 DB_ERROR`를 반환합니다. 로그인하지 않은 요청의 `401`은 인증이 적용된 뒤 반환됩니다. 두 오류는 위와 같은 JSON 형식을 사용합니다.
+DB 조회에 실패하면 `500 DB_ERROR`를 반환합니다. 로그인 세션이 없거나 유효하지 않으면 위 예시와 같은 `401 AUTH_REQUIRED` 응답을 반환합니다.
 
 ## DB 구조
 
