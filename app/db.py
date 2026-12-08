@@ -1,9 +1,11 @@
+import logging
 import sqlite3
 from contextlib import closing
 from pathlib import Path
 
 # 저장소 맨 위의 chatbot.db — *.db는 .gitignore가 커밋에서 뺀다
 DB_PATH = Path(__file__).resolve().parent.parent / "chatbot.db"
+log = logging.getLogger(__name__)
 
 
 def connect():
@@ -35,12 +37,18 @@ def init_db():
 
 def save_chat(user_id, question, answer):
     # closing은 연결을 닫고, 안쪽 with conn은 끝나면 commit·에러면 rollback 한다
-    with closing(connect()) as conn:
-        with conn:
-            conn.execute(
-                "INSERT INTO chats (user_id, question, answer) VALUES (?, ?, ?)",
-                (user_id, question, answer),
-            )
+    try:
+        with closing(connect()) as conn:
+            with conn:
+                cur = conn.execute(
+                    "INSERT INTO chats (user_id, question, answer) VALUES (?, ?, ?)",
+                    (user_id, question, answer),
+                )
+    except sqlite3.Error:
+        # 질문 내용은 로그에 쓰지 않는다 — user_id로 DB에서 찾아볼 수 있고, 서버 로그에 개인 글이 쌓이지 않게
+        log.exception("db_save_fail user_id=%s", user_id)  # exception은 원인(traceback)까지 같이 남긴다
+        raise  # 응답 모양(500 DB_ERROR)은 main.py 처리기가 만든다
+    log.info("db_save_success user_id=%s chat_id=%s", user_id, cur.lastrowid)
 
 
 def get_chats(user_id, limit=None):
