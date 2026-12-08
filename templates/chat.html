@@ -20,8 +20,24 @@
       flex-direction: column;
       background: #fff;
     }
-    header { padding: 16px 20px; border-bottom: 1px solid #e3e5e8; }
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 16px 20px;
+      border-bottom: 1px solid #e3e5e8;
+    }
     header h1 { margin: 0; font-size: 18px; }
+    header form { padding: 0; border: 0; }
+    #logout-button {
+      padding: 6px 12px;
+      font-size: 14px;
+      border: 1px solid #ccd0d5;
+      border-radius: 8px;
+      background: #fff;
+      color: #444;
+      cursor: pointer;
+    }
     #messages {
       flex: 1;
       overflow-y: auto;
@@ -67,6 +83,10 @@
   <div class="wrap">
     <header>
       <h1>AI 챗봇</h1>
+      <!-- 로그아웃은 POST — 세션 쿠키를 지우고 /login으로 보낸다 -->
+      <form method="post" action="/logout">
+        <button id="logout-button" type="submit">로그아웃</button>
+      </form>
     </header>
 
     <!-- 질문과 답이 차례로 쌓이는 곳 — 내용은 chat.js가 textContent로만 넣는다 -->
