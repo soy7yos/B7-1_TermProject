@@ -8,6 +8,8 @@ from app.db import save_chat
 
 router = APIRouter()
 
+MAX_MESSAGE_LENGTH = 1000  # 질문 최대 글자 수 — 넘으면 AI를 부르지 않고 400
+
 
 class ChatRequest(BaseModel):
     message: str
@@ -21,6 +23,14 @@ async def chat(body: ChatRequest, user_id: int = Depends(get_current_user)):
         return JSONResponse(
             status_code=400,
             content={"error": "EMPTY_INPUT", "message": "질문을 입력해 주세요."},
+        )
+    if len(body.message) > MAX_MESSAGE_LENGTH:
+        return JSONResponse(
+            status_code=400,
+            content={
+                "error": "TOO_LONG",
+                "message": f"질문은 {MAX_MESSAGE_LENGTH}자까지 입력할 수 있습니다. (지금 {len(body.message)}자)",
+            },
         )
 
     answer = await ask_ai([], body.message)  # 지난 대화(history)는 문맥 담당(이슈 #3)이 채운다
