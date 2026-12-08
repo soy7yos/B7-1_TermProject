@@ -27,6 +27,15 @@ async def log_request(request: Request, call_next):
     return await call_next(request)
 
 
+# FastAPI는 JSON에 charset을 안 붙여 Safari 주소창이 한글을 깨뜨린다 — 모든 JSON 응답을 여기서 한 번에 utf-8로 밝힌다
+@app.middleware("http")
+async def json_utf8(request: Request, call_next):
+    response = await call_next(request)
+    if response.headers.get("content-type") == "application/json":
+        response.headers["content-type"] = "application/json; charset=utf-8"
+    return response
+
+
 # DB 오류를 여기서 한 번에 API 약속 모양으로 바꾼다 — chat.py·history.py가 각자 try를 두지 않아도 된다
 @app.exception_handler(sqlite3.Error)
 async def db_error(request: Request, exc: sqlite3.Error):
