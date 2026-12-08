@@ -9,6 +9,7 @@ from unittest.mock import patch
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from google.genai import Client
+from google.genai.models import AsyncModels
 
 try:
     import httpx2 as http
@@ -41,10 +42,20 @@ class AskAITests(unittest.IsolatedAsyncioTestCase):
         return self.response
 
     async def test_returns_answer_and_sends_history_in_order(self):
-        with self.assertLogs(ai.logger, level="INFO") as logs:
+        with (
+            self.assertLogs(ai.logger, level="INFO") as logs,
+            patch.object(
+                AsyncModels,
+                "generate_content",
+                autospec=True,
+                side_effect=AsyncModels.generate_content,
+            ) as generate_content,
+        ):
             answer = await ai.ask_ai([("이전 질문", "이전 답변")], "새 질문")
 
         self.assertEqual(answer, "테스트 답변")
+        config = generate_content.call_args.kwargs["config"]
+        self.assertEqual(config.system_instruction, ai.SUPPLEMENT_SYSTEM_INSTRUCTION)
         self.assertEqual(len(self.requests), 1)
         request = self.requests[0]
         self.assertEqual(request.headers["x-goog-api-key"], "test-key")
