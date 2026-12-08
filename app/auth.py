@@ -29,6 +29,11 @@ MIN_PASSWORD_LENGTH = 8
 MAX_PASSWORD_LENGTH = 128
 
 
+class AuthenticationRequired(HTTPException):
+    def __init__(self) -> None:
+        super().__init__(status_code=401, detail="로그인이 필요합니다.")
+
+
 def _session_serializer() -> URLSafeTimedSerializer:
     secret_key = os.environ.get("SESSION_SECRET_KEY")
     if not secret_key:
@@ -216,7 +221,7 @@ async def logout():
 def get_current_user(request: Request) -> int:
     token = request.cookies.get(SESSION_COOKIE_NAME)
     if not token:
-        raise HTTPException(status_code=401, detail="로그인이 필요합니다.")
+        raise AuthenticationRequired()
 
     try:
         user_id = _session_serializer().loads(
@@ -224,14 +229,14 @@ def get_current_user(request: Request) -> int:
             max_age=SESSION_MAX_AGE_SECONDS,
         )
     except BadSignature:
-        raise HTTPException(status_code=401, detail="로그인이 필요합니다.") from None
+        raise AuthenticationRequired() from None
 
     if not isinstance(user_id, int) or user_id <= 0:
-        raise HTTPException(status_code=401, detail="로그인이 필요합니다.")
+        raise AuthenticationRequired()
 
     with closing(connect()) as conn:
         row = conn.execute("SELECT id FROM users WHERE id = ?", (user_id,)).fetchone()
     if row is None:
-        raise HTTPException(status_code=401, detail="로그인이 필요합니다.")
+        raise AuthenticationRequired()
 
     return user_id
