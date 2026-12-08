@@ -1,0 +1,2 @@
+# Windows·Mac 줄바꿈을 LF로 통일 — OS가 달라도 diff에 줄 전체 변경이 안 생긴다
+* text=auto eol=lf
