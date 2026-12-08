@@ -7,11 +7,15 @@ SELECT user_id, COUNT(*) AS chat_count
 FROM chats
 GROUP BY user_id;
 
--- 2) 최근 대화 10개 (최신순)
-SELECT id, user_id, question, answer, created_at
-FROM chats
-ORDER BY id DESC
-LIMIT 10;
+-- 2) 사용자별 최근 대화 5개 (사용자 순, 그 안에서 최신순)
+-- ROW_NUMBER()로 사용자마다 최신 대화부터 1, 2, 3… 번호를 매기고 5번까지만 남긴다
+SELECT user_id, id, question, answer, created_at
+FROM (
+    SELECT *, ROW_NUMBER() OVER (PARTITION BY user_id ORDER BY id DESC) AS rn
+    FROM chats
+)
+WHERE rn <= 5
+ORDER BY user_id, id DESC;
 
 -- 3) 가입한 사용자 (비밀번호 해시는 보지 않는다)
 SELECT id, username, created_at
