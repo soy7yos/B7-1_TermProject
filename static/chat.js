@@ -25,10 +25,43 @@ function showResult(bubble, text, isError) {
   messages.scrollTop = messages.scrollHeight;
 }
 
+// 답 말풍선 아래에 시간을 붙인다 — 한국식 표기(예: 2026. 12. 8. 오후 12:11:02)
+function addTime(date) {
+  const div = document.createElement("div");
+  div.className = "time";
+  div.textContent = date.toLocaleString("ko-KR");
+  messages.appendChild(div);
+  messages.scrollTop = messages.scrollHeight;
+}
+
 function setSending(on) {
   sending = on;
   button.disabled = on;
 }
+
+// 화면을 열면 내 지난 대화를 불러온다 — GET /api/me/chats는 최신순이라 뒤집어서 오래된 것부터 붙인다
+async function loadHistory() {
+  setSending(true); // 불러오는 동안 전송을 막아 새 대화가 지난 대화보다 위에 끼지 않게 한다
+  try {
+    const res = await fetch("/api/me/chats");
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      addMessage(data.message || "지난 대화를 불러오지 못했습니다.", "bot error");
+      return;
+    }
+    for (const chat of data.reverse()) {
+      addMessage(chat.question, "user");
+      addMessage(chat.answer, "bot");
+      addTime(new Date(chat.created_at)); // created_at은 UTC(…Z) — new Date가 내 PC 시간대로 바꿔 준다
+    }
+  } catch (err) {
+    addMessage("네트워크 오류: 지난 대화를 불러오지 못했습니다.", "bot error");
+  } finally {
+    setSending(false);
+  }
+}
+
+loadHistory();
 
 form.addEventListener("submit", async (event) => {
   event.preventDefault(); // 폼 기본 동작(페이지 새로고침)을 막는다
@@ -51,6 +84,7 @@ form.addEventListener("submit", async (event) => {
 
     if (res.ok) {
       showResult(bubble, data.answer, false);
+      addTime(new Date()); // 방금 저장된 대화 — 지난 대화와 같은 모양으로 지금 시간을 붙인다
     } else {
       // 실패 응답은 {"error", "message"} 모양 — message를 보여 준다
       showResult(bubble, data.message || "요청을 처리하지 못했습니다. 잠시 뒤 다시 시도해 주세요.", true);
