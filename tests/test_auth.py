@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 from app import auth, db
 
 
-class SignupSessionTests(unittest.TestCase):
+class AuthSessionTests(unittest.TestCase):
     def setUp(self):
         folder = self.enterContext(TemporaryDirectory())
         self.enterContext(patch.object(db, "DB_PATH", Path(folder) / "test.db"))
@@ -28,6 +28,15 @@ class SignupSessionTests(unittest.TestCase):
             return {"user_id": user_id}
 
         self.client = self.enterContext(TestClient(app))
+
+    def _create_user(self):
+        response = self.client.post(
+            "/signup",
+            data={"username": "test-user", "password": "test-password-123"},
+            follow_redirects=False,
+        )
+        self.assertEqual(response.status_code, 303)
+        self.client.cookies.clear()
 
     def test_signup_success_issues_a_valid_session_cookie(self):
         response = self.client.post(
@@ -78,3 +87,45 @@ class SignupSessionTests(unittest.TestCase):
         with closing(db.connect()) as conn:
             user_count = conn.execute("SELECT COUNT(*) FROM users").fetchone()[0]
         self.assertEqual(user_count, 1)
+
+    def test_login_success_issues_a_valid_session_cookie(self):
+        self._create_user()
+
+        response = self.client.post(
+            "/login",
+            data={"username": "test-user", "password": "test-password-123"},
+            follow_redirects=False,
+        )
+
+        self.assertEqual(response.status_code, 303)
+        self.assertEqual(response.headers["location"], "/")
+        self.assertTrue(response.cookies.get(auth.SESSION_COOKIE_NAME))
+        set_cookie = response.headers["set-cookie"].lower()
+        self.assertIn("httponly", set_cookie)
+        self.assertIn("samesite=lax", set_cookie)
+        self.assertEqual(
+            self.client.get("/test/session-user").json(),
+            {"user_id": 1},
+        )
+
+    def test_login_rejects_invalid_credentials_without_session_cookie(self):
+        self._create_user()
+
+        credentials = [
+            {"username": "test-user", "password": "wrong-password-123"},
+            {"username": "unknown-user", "password": "test-password-123"},
+        ]
+        for credential in credentials:
+            with self.subTest(username=credential["username"]):
+                response = self.client.post(
+                    "/login",
+                    data=credential,
+                    follow_redirects=False,
+                )
+
+                self.assertEqual(response.status_code, 400)
+                self.assertIn(
+                    "아이디 또는 비밀번호가 올바르지 않습니다.",
+                    response.text,
+                )
+                self.assertNotIn("set-cookie", response.headers)
