@@ -35,6 +35,45 @@ def init_db():
                 created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
             );
         """)
+        # user_version은 DB 파일에 적힌 번호 — 옮기기를 한 번만 하려고 쓴다(서버가 다시 떠도 "이전 대화" 방이 겹쳐 생기지 않게)
+        if conn.execute("PRAGMA user_version").fetchone()[0] < 1:
+            conn.executescript(MIGRATE_V1)
+
+
+# 대화방·운영 기록 추가. BEGIN~COMMIT으로 묶어 중간에 실패하면 전부 되돌린다(연결을 닫을 때 rollback)
+MIGRATE_V1 = """
+BEGIN;
+ALTER TABLE users ADD COLUMN last_login_at TEXT;
+CREATE TABLE conversations (
+    id         INTEGER PRIMARY KEY,
+    user_id    INTEGER NOT NULL REFERENCES users(id),
+    title      TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+);
+ALTER TABLE chats ADD COLUMN conversation_id INTEGER REFERENCES conversations(id);
+-- /chat 요청 하나마다 한 줄(성공·실패 모두). 질문 내용은 chats에만 두고 여기엔 남기지 않는다
+CREATE TABLE chat_requests (
+    id              INTEGER PRIMARY KEY,
+    user_id         INTEGER NOT NULL REFERENCES users(id),
+    conversation_id INTEGER REFERENCES conversations(id),
+    status          TEXT NOT NULL,
+    latency_ms      INTEGER,
+    created_at      TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+);
+-- 이미 있는 대화는 사용자마다 "이전 대화" 방 하나로 모은다. users에 없는 사용자의 대화는 방 없이 남는다(foreign_key_check로 보인다)
+INSERT INTO conversations (user_id, title, created_at, updated_at)
+    SELECT user_id, '이전 대화', MIN(created_at), MAX(created_at) FROM chats
+    WHERE user_id IN (SELECT id FROM users) GROUP BY user_id;
+UPDATE chats SET conversation_id = (SELECT id FROM conversations WHERE user_id = chats.user_id);
+-- 방 열기·내 대화·사이드바·통계가 표 전체를 훑지 않게
+CREATE INDEX idx_chats_conversation ON chats(conversation_id, id);
+CREATE INDEX idx_chats_user ON chats(user_id, id);
+CREATE INDEX idx_conversations_user ON conversations(user_id, updated_at);
+CREATE INDEX idx_chat_requests_created ON chat_requests(created_at);
+PRAGMA user_version = 1;
+COMMIT;
+"""
 
 
 def save_chat(user_id, question, answer):
