@@ -287,7 +287,13 @@ sudo systemctl daemon-reload && sudo systemctl enable --now chatbot
 
 ### 강소연
 
-<!-- 강소연: 한 일과 PR 번호 -->
+- 저장소와 협업 규칙: `develop` 브랜치·보호 규칙·이슈, 의존성·`.gitignore`·`.env.example`·PR 템플릿·CONTRIBUTING (#5), 최신 코드 받기 규칙과 `chat.py` 작업 순서 (#8), 커밋 prefix `test` (#26)
+- 뼈대: 기능별 라우터 등록, `users`·`chats` 표, `save_chat`·`get_chats` (#7)
+- 공통 로그: 요청 수신·DB 저장 성공/실패 로그, DB 오류를 `500 DB_ERROR`로 응답 (#13)
+- 배포: EC2 준비, systemd 상시 실행 서비스 파일 (#21), 서버 반영
+- JSON 응답에 `charset=utf-8` 명시 (#31)
+- README 시스템 구조·실행 방법·환경 변수·민감정보·로그 절 (#32)
+- 리뷰 승인: #9 #10 #11 #12 #14 #15 #16 #17 #22 #23 #25 #28 #33
 
 ### 허연진
 
