@@ -11,7 +11,9 @@ log = logging.getLogger(__name__)
 def connect():
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row  # 결과를 r["question"]처럼 칸 이름으로 꺼낸다
-    # shortcut: 외래 키 검사(PRAGMA foreign_keys)는 아직 끈다 — 임시 사용자 1이 users에 없어도 저장되게. 로그인 기능이 붙으면 켠다
+    conn.execute("PRAGMA foreign_keys = ON")  # 없는 사용자·방 번호로는 저장이 안 되게 (SQLite는 연결마다 켜야 한다)
+    conn.execute("PRAGMA journal_mode = WAL")  # 저장하는 동안에도 다른 요청이 읽을 수 있게
+    conn.execute("PRAGMA busy_timeout = 5000")  # 두 요청이 동시에 저장하면 바로 'database is locked' 대신 5초까지 기다린다
     return conn
 
 
