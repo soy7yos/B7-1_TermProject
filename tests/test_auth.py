@@ -148,3 +148,21 @@ class AuthSessionTests(unittest.TestCase):
         self.assertIn("max-age=0", response.headers["set-cookie"].lower())
         self.assertFalse(self.client.cookies.get(auth.SESSION_COOKIE_NAME))
         self.assertEqual(self.client.get("/test/session-user").status_code, 401)
+
+    def test_unauthenticated_api_returns_standard_401_json(self):
+        from app.main import app as main_app
+
+        api_client = self.enterContext(TestClient(main_app))
+        responses = {
+            "POST /chat": api_client.post("/chat", json={"message": "test"}),
+            "GET /api/me/chats": api_client.get("/api/me/chats"),
+        }
+        expected = {
+            "error": "AUTH_REQUIRED",
+            "message": "로그인이 필요합니다.",
+        }
+
+        for endpoint, response in responses.items():
+            with self.subTest(endpoint=endpoint):
+                self.assertEqual(response.status_code, 401)
+                self.assertEqual(response.json(), expected)
