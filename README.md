@@ -273,3 +273,30 @@ sudo systemctl daemon-reload && sudo systemctl enable --now chatbot
 서버 DB를 [DB 확인 가이드](#db-확인-가이드)의 쿼리로 조회한 결과:
 
 ![check_logs.sql 결과](docs/logs/server_check_logs.png)
+
+## 팀 역할
+
+| 이름 | GitHub | 맡은 부분 |
+| --- | --- | --- |
+| 강소연 (팀장) | `soy7yos` | 저장소·협업 규칙, 뼈대, DB 저장·조회, 공통 로그, 대화방·검색·운영 기록, 배포 |
+| 허연진 | `duswls98952` | 채팅 화면, 입력 검증, 내 대화 API·DB 확인 SQL, 로그인 화면 연결, 응답 범위 프롬프트, 사이드바 |
+| 이동현 | `cauchy-P` · `hyunslemma` | Gemini 호출·문맥·타임아웃, 주제 프롬프트, API 명세, 시나리오 테스트 |
+| 이열형 | `yhlee53` | 가입·로그인·접근 제어, 인증 테스트, 인증 방식 문서 |
+
+각자 한 일은 아래에 PR 번호와 함께 적습니다. 커밋 수는 저장소 맨 위에서 `git shortlog -sn --no-merges`로 확인합니다.
+
+### 강소연
+
+<!-- 강소연: 한 일과 PR 번호 -->
+
+### 허연진
+
+<!-- 허연진: 한 일과 PR 번호 -->
+
+### 이동현
+
+<!-- 이동현: 한 일과 PR 번호 -->
+
+### 이열형
+
+<!-- 이열형: 한 일과 PR 번호 -->
