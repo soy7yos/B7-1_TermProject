@@ -64,18 +64,26 @@
 
 ## API 약속 (이걸 보고 각자 바로 시작 — 바꾸려면 PR로)
 - 페이지: `GET /` 채팅(로그인 필요) · `GET·POST /login` · `GET·POST /signup` · `POST /logout`
-- `POST /chat` — 요청 `{"message": "..."}` → 200 `{"answer": "..."}`
+- `POST /chat` — 요청 `{"message": "...", "conversation_id": 3}` → 200 `{"answer": "...", "conversation_id": 3}`
+  - `conversation_id`를 빼면 새 대화방을 만들고 그 번호를 돌려준다. 방 제목은 첫 질문 앞 30자
+  - AI에 넘기는 문맥은 같은 방의 최근 5쌍만 — 새 대화는 앞 방 내용을 모른다
   - 400 `{"error": "EMPTY_INPUT" | "TOO_LONG", "message": "안내 문장"}`
-  - 401 로그인 안 함 · 504 `AI_TIMEOUT` · 429 `AI_BUSY`(무료 한도 초과, "1분 뒤 다시") · 502 `AI_ERROR` · 500 `DB_ERROR` — 모두 `{"error", "message"}` 모양
+  - 401 `AUTH_REQUIRED` 로그인 안 함 · 404 `NOT_FOUND` 없는 방이나 남의 방 · 429 `TOO_MANY_REQUESTS` 한 사용자가 1분에 10번 넘게 보냄 · 504 `AI_TIMEOUT` · 429 `AI_BUSY`(무료 한도 초과, "1분 뒤 다시") · 502 `AI_ERROR` · 500 `DB_ERROR` — 모두 `{"error", "message"}` 모양
   - 자동 재시도는 하지 않는다 — 실패한 질문은 저장되지 않으니 사용자가 다시 보내면 된다
-- `GET /api/me/chats` → `[{"question", "answer", "created_at"}, ...]` (최신순)
-  - `created_at`은 UTC, `2026-12-07T05:00:00Z` 형식(DB 기본값이 이 모양). 화면에선 `new Date(created_at).toLocaleString('ko-KR')`
+- `GET /api/me/conversations` → `[{"id", "title", "updated_at"}, ...]` (마지막 질문이 최근인 방부터)
+- `GET /api/me/chats` → `[{"conversation_id", "question", "answer", "created_at"}, ...]` (최신순)
+  - `?conversation_id=3` — 그 방 기록만. 남의 방이면 404 `NOT_FOUND`
+  - `?q=단어` — 모든 방에서 질문·답에 그 단어가 든 기록, 최대 50개. 결과를 누르면 `conversation_id`로 그 방을 연다
+  - 둘 다 없으면 내 전체 기록 (지금과 같음). 둘을 같이 보내지 않는다
+  - `created_at`·`updated_at`은 UTC, `2026-12-07T05:00:00Z` 형식(DB 기본값이 이 모양). 화면에선 `new Date(created_at).toLocaleString('ko-KR')`
 - 함수
   - `get_current_user(request) -> user_id` — 처음엔 임시로 1 반환, D가 교체
   - `async def ask_ai(history, message) -> str` — 부를 땐 `await ask_ai(...)`. `history`는 `[(질문, 답), ...]`. 처음엔 고정 문장 반환, C가 교체. 실패 시 `AITimeout` / `AIBusy` / `AIError` 예외
     - 동기 호출을 쓰면 AI를 기다리는 동안 서버 전체가 멈춘다 → Gemini도 `client.aio`(비동기)로 부른다
   - `save_chat(user_id, question, answer)` · `get_chats(user_id, limit=None)` — A
-- 테이블: `users(id, username, password_hash, created_at)` · `chats(id, user_id → users.id, question, answer, created_at)`
+- 테이블: `users(id, username, password_hash, created_at, last_login_at)` · `conversations(id, user_id → users.id, title, created_at, updated_at)` · `chats(id, user_id → users.id, conversation_id → conversations.id, question, answer, created_at)` · `chat_requests(id, user_id, conversation_id, status, latency_ms, created_at)`
+  - `chat_requests` — `POST /chat` 요청마다 한 줄(성공·실패 모두). `status`는 `ok` 또는 오류 코드. 질문 내용은 남기지 않는다
+  - `last_login_at` — 로그인 성공 때 UTC로 기록 (이열형, `feature/db-ops` 머지 뒤)
 - 기능마다 라우터 파일을 따로 두고 `main.py`는 등록만 한다 (충돌 방지)
 - 화면에 사용자 입력·챗봇 답을 넣을 땐 `textContent`만 쓴다 (`innerHTML` 금지 — XSS)
 
