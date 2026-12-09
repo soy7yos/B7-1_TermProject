@@ -115,6 +115,17 @@ SQLite 파일 `chatbot.db` 하나에 저장합니다. 서버를 시작하면 `in
 | `username` | TEXT, UNIQUE | 아이디 (중복 불가) |
 | `password_hash` | TEXT | 비밀번호 해시 (원문은 저장하지 않음) |
 | `created_at` | TEXT | 가입 시각 |
+| `last_login_at` | TEXT | 마지막 로그인 시각 (로그인할 때 기록) |
+
+### conversations — 대화방
+
+| 칸 | 타입 | 설명 |
+| --- | --- | --- |
+| `id` | INTEGER, PK | 방 번호 |
+| `user_id` | INTEGER → `users.id` | 방 주인 |
+| `title` | TEXT | 방 제목 (첫 질문 앞 30자) |
+| `created_at` | TEXT | 만든 시각 |
+| `updated_at` | TEXT | 마지막 대화 시각 (방 목록을 이 순서로 보여 줌) |
 
 ### chats — 질문과 답 기록
 
@@ -122,11 +133,35 @@ SQLite 파일 `chatbot.db` 하나에 저장합니다. 서버를 시작하면 `in
 | --- | --- | --- |
 | `id` | INTEGER, PK | 대화 번호 (클수록 최신) |
 | `user_id` | INTEGER → `users.id` | 누가 물었는지 |
+| `conversation_id` | INTEGER → `conversations.id` | 어느 방의 대화인지 |
 | `question` | TEXT | 사용자 질문 |
 | `answer` | TEXT | 챗봇 답 |
 | `created_at` | TEXT | 저장 시각 |
 
+### chat_requests — 운영 기록
+
+| 칸 | 타입 | 설명 |
+| --- | --- | --- |
+| `id` | INTEGER, PK | 요청 번호 |
+| `user_id` | INTEGER → `users.id` | 누가 보냈는지 |
+| `conversation_id` | INTEGER → `conversations.id` | 어느 방에서 (없을 수 있음) |
+| `status` | TEXT | `ok` 또는 오류 코드 (`AI_TIMEOUT` 등) |
+| `latency_ms` | INTEGER | 요청을 받고 응답할 때까지 걸린 시간 |
+| `created_at` | TEXT | 요청 시각 |
+
+```mermaid
+erDiagram
+    users ||--o{ conversations : "가진다"
+    users ||--o{ chats : "물었다"
+    users ||--o{ chat_requests : "보냈다"
+    conversations ||--o{ chats : "담는다"
+    conversations ||--o{ chat_requests : "에서"
+```
+
 - 질문과 답은 Gemini가 답을 준 뒤 한 줄로 함께 저장됩니다. 입력 오류나 AI 오류로 실패한 질문은 저장되지 않습니다.
+- `chat_requests`에는 실패한 요청까지 전부 남지만 질문 내용은 남기지 않습니다. 실패율·응답 시간·요청 수는 상태와 시간만으로 볼 수 있고, 사용자의 글은 `chats` 한 곳에만 둡니다.
+- 대화방이 생기기 전의 대화는 서버를 처음 다시 켤 때 사용자마다 "이전 대화" 방 하나로 옮겨집니다. DB 파일에 `PRAGMA user_version = 1`을 적어 두어 다시 켜도 한 번만 옮깁니다.
+- DB에 연결할 때마다 세 가지를 켭니다. `foreign_keys`는 없는 사용자·방을 가리키는 줄이 생기지 않게 하고, `journal_mode=WAL`은 쓰는 동안에도 읽기가 막히지 않게 하며, `busy_timeout=5000`은 두 요청이 동시에 저장할 때 바로 실패하지 않고 5초까지 기다리게 합니다.
 - `created_at`은 UTC이며 `2026-12-07T05:00:00Z` 형식입니다. 한국 시간보다 9시간 이릅니다. 화면은 `toLocaleString('ko-KR')`로 한국 시간으로 바꿔 보여 줍니다.
 - `GET /api/me/chats`는 로그인한 사용자의 `chats`만 `id` 큰 순(최신순)으로 돌려줍니다.
 
@@ -140,15 +175,40 @@ python -m sqlite3 chatbot.db < scripts/check_logs.sql
 
 Mac·Linux에서 `python`이 없으면 `python3`으로 실행합니다. 별도 설치 없이 파이썬에 들어 있는 sqlite3를 씁니다.
 
-`scripts/check_logs.sql`은 세 가지를 차례로 보여 줍니다. 결과는 한 줄에 한 행씩 `(1, 7)`처럼 괄호 안에 칸 순서대로 나옵니다.
+Windows PowerShell은 `<`를 쓸 수 없어 파일 내용을 넘겨 줍니다. Git Bash에서는 한글 주석 때문에 `UnicodeEncodeError`가 나므로 앞에 `PYTHONUTF8=1`을 붙입니다.
+
+```powershell
+Get-Content scripts/check_logs.sql -Raw | python -m sqlite3 chatbot.db
+```
+
+```bash
+PYTHONUTF8=1 python -m sqlite3 chatbot.db < scripts/check_logs.sql
+```
+
+`scripts/check_logs.sql`은 다섯 가지를 차례로 보여 줍니다. 결과는 한 줄에 한 행씩 `(1, 7)`처럼 괄호 안에 칸 순서대로 나옵니다.
 
 | # | 보여 주는 것 | 확인할 점 |
 | --- | --- | --- |
 | 1 | 사용자별 대화 수 (`user_id`, `chat_count`) | 질문한 만큼 수가 늘어나는지 |
 | 2 | 사용자별 최근 대화 5개 (`user_id`, `id`, `question`, `answer`, `created_at`) — 사용자 순, 그 안에서 최신순 | 방금 한 질문과 답이 맨 위에 있고, 다른 사용자의 대화와 섞이지 않는지 |
 | 3 | 가입한 사용자 (`id`, `username`, `created_at`) | 가입한 아이디가 있는지. 비밀번호 해시는 출력하지 않음 |
+| 4 | 주인 없는 기록 (`PRAGMA foreign_key_check`) | 아무것도 나오지 않아야 정상. 나오면 없는 사용자·방을 가리키는 줄이 있음 |
+| 5 | 방 하나를 열 때의 조회 방식 (`EXPLAIN QUERY PLAN`) | `SEARCH chats USING INDEX idx_chats_conversation`이 나와야 정상. `SCAN chats`면 표 전체를 훑는 것 |
 
 출력의 `created_at`은 DB 값 그대로라 UTC입니다. 화면의 시간과 9시간 차이가 나는 것이 정상입니다.
+
+### 운영 현황 — `scripts/admin_stats.sql`
+
+관리자 화면 대신 같은 방법으로 실행합니다(파일 이름만 바꿈). 날짜는 한국 날짜로 묶습니다.
+
+| # | 보여 주는 것 |
+| --- | --- |
+| 1 | 날짜별 요청 수(실패 포함)와 대화로 저장된 수 |
+| 2 | 최근 7일 안에 로그인한 사용자 수 |
+| 3 | 상태별 요청 수와 비율 — `ok`가 아닌 줄이 실패 |
+| 4 | 성공한 요청의 평균·최대 응답 시간(ms) |
+| 5 | 요청이 많은 사용자 상위 5명 |
+| 6 | 사용자별 대화방 수와 대화 수 |
 
 ## 시스템 구조
 
