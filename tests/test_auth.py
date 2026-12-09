@@ -55,6 +55,25 @@ class AuthSessionTests(unittest.TestCase):
             {"user_id": 1},
         )
 
+    def test_signup_does_not_store_plaintext_password(self):
+        password = "test-password-123"
+        response = self.client.post(
+            "/signup",
+            data={"username": "test-user", "password": password},
+            follow_redirects=False,
+        )
+        self.assertEqual(response.status_code, 303)
+
+        with closing(db.connect()) as conn:
+            row = conn.execute(
+                "SELECT password_hash FROM users WHERE username = ?",
+                ("test-user",),
+            ).fetchone()
+
+        self.assertIsNotNone(row)
+        self.assertNotEqual(row["password_hash"], password)
+        self.assertTrue(row["password_hash"].startswith("pbkdf2_sha256$"))
+
     def test_signup_rejects_short_password_without_creating_user(self):
         response = self.client.post(
             "/signup",
