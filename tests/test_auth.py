@@ -129,3 +129,22 @@ class AuthSessionTests(unittest.TestCase):
                     response.text,
                 )
                 self.assertNotIn("set-cookie", response.headers)
+
+    def test_logout_deletes_session_cookie(self):
+        self._create_user()
+        login_response = self.client.post(
+            "/login",
+            data={"username": "test-user", "password": "test-password-123"},
+            follow_redirects=False,
+        )
+        self.assertEqual(login_response.status_code, 303)
+        self.assertTrue(self.client.cookies.get(auth.SESSION_COOKIE_NAME))
+        self.assertEqual(self.client.get("/test/session-user").status_code, 200)
+
+        response = self.client.post("/logout", follow_redirects=False)
+
+        self.assertEqual(response.status_code, 303)
+        self.assertEqual(response.headers["location"], "/login")
+        self.assertIn("max-age=0", response.headers["set-cookie"].lower())
+        self.assertFalse(self.client.cookies.get(auth.SESSION_COOKIE_NAME))
+        self.assertEqual(self.client.get("/test/session-user").status_code, 401)
