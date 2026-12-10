@@ -165,5 +165,9 @@ class ChatAIErrorTests(unittest.TestCase):
         with patch.object(chat, "ask_ai", return_value="테스트 답변"):
             response = client.post("/chat", json={"message": "새 질문"})
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json(), {"answer": "테스트 답변"})
+        self.assertEqual(response.json(), {"answer": "테스트 답변", "conversation_id": 1})
         self.assertEqual(db.get_chats(1, 1)[0]["question"], "새 질문")
+        # 운영 기록은 실패 3번 + 성공 1번 모두 남는다
+        with closing(db.connect()) as conn:
+            statuses = [r[0] for r in conn.execute("SELECT status FROM chat_requests ORDER BY id")]
+        self.assertEqual(statuses, ["AI_TIMEOUT", "AI_BUSY", "AI_ERROR", "ok"])

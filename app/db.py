@@ -108,6 +108,19 @@ def save_chat(user_id, question, answer, conversation_id=None):
     return conversation_id
 
 
+def save_chat_request(user_id, conversation_id, status, latency_ms):
+    # 운영 기록 한 줄. 여기서 실패해도 사용자 응답은 그대로 나가게 예외를 삼키고 로그만 남긴다
+    try:
+        with closing(connect()) as conn:
+            with conn:
+                conn.execute(
+                    "INSERT INTO chat_requests (user_id, conversation_id, status, latency_ms) VALUES (?, ?, ?, ?)",
+                    (user_id, conversation_id, status, latency_ms),
+                )
+    except sqlite3.Error:
+        log.exception("chat_request_save_fail user_id=%s status=%s", user_id, status)
+
+
 def get_chats(user_id, limit=None, conversation_id=None):
     # conversation_id가 없으면 내 전체 기록, 있으면 그 방만
     # id 순으로 정렬한다 — created_at은 초 단위라 같은 초에 두 번 물으면 순서가 섞인다
