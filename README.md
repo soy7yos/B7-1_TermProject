@@ -47,6 +47,26 @@ B7-1 웹 기반 AI 챗봇 서비스 (Codyssey Term Project)
 
 1~4번 응답은 마지막 줄에 “참고용 정보예요. 복용 전에 약사와 상담해 주세요”가 있고, 5번 응답에는 없는지 확인합니다.
 
+#### 시나리오 테스트 결과
+
+허연진 님의 최초 10단계와 이동현 님의 대화방·검색 반영 후 13단계 결과입니다.
+
+| 단계 | 허연진 | 이동현 |
+| --- | --- | --- |
+| ① 가입 | [통과](docs/scenario/yj/01_가입.png) | [통과](docs/scenario/dh/01_가입.png) |
+| ② 로그인 | [통과](docs/scenario/yj/02_로그인.png) | [통과](docs/scenario/dh/02_로그인.png) |
+| ③ 질문 3개 | [통과](docs/scenario/yj/03_질문3개.png) | [통과](docs/scenario/dh/03_질문3개.png) |
+| ④ 직전 질문 | [상이 (상담 안내만 표시)](docs/scenario/yj/04_직전질문.png) | [통과](docs/scenario/dh/04_직전질문.png) |
+| ⑤ 범위 밖 질문 | [통과](docs/scenario/yj/05_범위밖.png) | [통과](docs/scenario/dh/05_범위밖.png) |
+| ⑥ 입력 검증 | [통과](docs/scenario/yj/06_입력검증.png) | [통과](docs/scenario/dh/06_입력검증.png) |
+| ⑦ 새로고침 | [통과](docs/scenario/yj/07_새로고침.png) | [통과](docs/scenario/dh/07_새로고침.png) |
+| ⑧ 로그아웃 후 접근 | [통과](docs/scenario/yj/08_로그아웃.png) | [통과](docs/scenario/dh/08_로그아웃.png) |
+| ⑨ 미로그인 기록 조회 | [통과 (Safari 한글 표시 깨짐)](docs/scenario/yj/09_401.png) | [통과](docs/scenario/dh/09_401.png) |
+| ⑩ 다른 계정 기록 분리 | [통과](docs/scenario/yj/10_다른계정.png) | [통과](docs/scenario/dh/10_다른계정.png) |
+| ⑪ 무관한 질문 |  | [통과](docs/scenario/dh/11_무관한질문.png) |
+| ⑫ 새 대화방 문맥 분리 |  | [통과](docs/scenario/dh/12_새대화.png) |
+| ⑬ 검색 결과에서 원래 방 열기 |  | [통과](docs/scenario/dh/13_검색.png) |
+
 ## API 명세
 
 ### `POST /chat`
