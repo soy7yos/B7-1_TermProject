@@ -20,3 +20,10 @@ ORDER BY user_id, id DESC;
 -- 3) 가입한 사용자 (비밀번호 해시는 보지 않는다)
 SELECT id, username, created_at
 FROM users;
+
+-- 4) 주인 없는 기록 — 없는 사용자·방을 가리키는 줄. 아무것도 안 나오면 정상
+PRAGMA foreign_key_check;
+
+-- 5) 방 하나를 열 때 인덱스를 쓰는지 — SEARCH ... USING INDEX idx_chats_conversation이 나오면 정상(SCAN chats면 표 전체를 훑는 것)
+EXPLAIN QUERY PLAN
+SELECT question, answer, created_at FROM chats WHERE conversation_id = 1 ORDER BY id DESC;
