@@ -411,7 +411,11 @@ sudo systemctl daemon-reload && sudo systemctl enable --now chatbot
 - 배포: EC2 준비, systemd 상시 실행 서비스 파일 (#21), 서버 반영
 - JSON 응답에 `charset=utf-8` 명시 (#31)
 - README 시스템 구조·실행 방법·환경 변수·민감정보·로그 절 (#32)
-- 리뷰 승인: #9 #10 #11 #12 #14 #15 #16 #17 #22 #23 #25 #28 #33
+- README 팀 역할 절, 리뷰 규칙(승인한 사람이 머지), 대화방 API 약속 (#34)
+- 대화방·운영 기록 DB: `conversations`·`chat_requests` 표, 외래 키·WAL·`busy_timeout`, 기존 대화를 "이전 대화" 방으로 한 번만 옮기기, ERD·`admin_stats.sql` (#35)
+- 대화방·검색 API: 새 방·방 목록·방별 기록·`LIKE` 검색(`%`·`_` 이스케이프), 남의 방 `404`, 요청마다 운영 기록 (#37)
+- 속도 제한 `429 TOO_MANY_REQUESTS`(1분 10번), 보안 헤더·JSON `no-store`, `GET /health` (#40)
+- 리뷰 승인: #9 #10 #11 #12 #14 #15 #16 #17 #22 #23 #25 #28 #33 #36 #38 #39
 
 ### 허연진
 
