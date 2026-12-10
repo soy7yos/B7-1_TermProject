@@ -1,3 +1,4 @@
+import logging
 import sqlite3
 import time
 from collections import defaultdict, deque
@@ -11,6 +12,7 @@ from app.auth import get_current_user
 from app.db import get_chats, is_my_conversation, save_chat, save_chat_request
 
 router = APIRouter()
+log = logging.getLogger(__name__)
 
 MAX_MESSAGE_LENGTH = 1000  # 질문 최대 글자 수 — 넘으면 AI를 부르지 않고 400
 RATE_LIMIT = 10  # 한 사용자가 RATE_WINDOW초 안에 보낼 수 있는 질문 수 — 넘으면 AI를 부르지 않고 429
@@ -39,10 +41,17 @@ async def chat(body: ChatRequest, user_id: int = Depends(get_current_user)):
         status, conversation_id, response = await answer(body, user_id)
     except sqlite3.Error:
         # DB 오류 응답(500 DB_ERROR)은 main.py 처리기가 만든다. 여기선 기록만 남기고 그대로 넘긴다
-        save_chat_request(user_id, None, "DB_ERROR", elapsed_ms(started))
+        done(user_id, None, "DB_ERROR", started)
         raise
-    save_chat_request(user_id, conversation_id, status, elapsed_ms(started))
+    done(user_id, conversation_id, status, started)
     return response
+
+
+def done(user_id, conversation_id, status, started):
+    latency = elapsed_ms(started)
+    save_chat_request(user_id, conversation_id, status, latency)
+    # 요청 하나의 결과를 한 줄로 — 같은 req 번호의 줄들 중 누가 보냈고 어떻게 끝났는지는 이 줄이 알려 준다
+    log.info("chat_done user_id=%s conversation_id=%s status=%s latency_ms=%s", user_id, conversation_id, status, latency)
 
 
 def elapsed_ms(started):

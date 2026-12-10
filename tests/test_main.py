@@ -1,4 +1,5 @@
 import unittest
+from contextlib import closing
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import sqlite3
@@ -79,6 +80,29 @@ class MainAppTests(unittest.TestCase):
         self.assertEqual(response.json()["error"], "DB_ERROR")
         self.assertIn("db_error method=GET path=/health", logs.output[0])
         self.assertIn("disk I/O error", logs.output[0])  # 원인(traceback)이 같이 남는다
+
+    def test_one_chat_request_logs_share_one_request_id(self):
+        db.init_db()  # 임시 DB에 표를 만들고, 저장이 되도록 사용자 1을 넣는다
+        with closing(db.connect()) as conn, conn:
+            conn.execute("INSERT INTO users (id, username, password_hash) VALUES (1, 'a', 'h')")
+        self.login()
+        with (
+            patch("app.chat.ask_ai", return_value="답"),
+            self.assertLogs(level="INFO") as logs,
+        ):
+            response = self.client.post("/chat", json={"message": "두통약 먹어도 되나요"})
+
+        app_lines = [r for r in logs.records if r.name.startswith("app.")]
+        events = [r.getMessage().split()[0] for r in app_lines]
+        self.assertEqual(events, ["request_received", "db_save_success", "chat_done"])
+        self.assertEqual(len({r.req for r in app_lines}), 1)  # 세 줄이 같은 번호
+        self.assertEqual(app_lines[0].req, response.headers["x-request-id"])
+        self.assertIn("status=ok", app_lines[-1].getMessage())
+
+    def test_each_request_gets_its_own_id(self):
+        first = self.client.get("/health").headers["x-request-id"]
+        second = self.client.get("/health").headers["x-request-id"]
+        self.assertNotEqual(first, second)
 
 
 if __name__ == "__main__":
