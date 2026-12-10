@@ -56,7 +56,8 @@ NOTICE = "참고용이며 정확한 판단은 약사 상담이 필요해요"
 def put_notice_on_own_line(answer: str) -> str:
     # 지시문으로 "줄을 바꿔 따로 한 줄에"라고 해도 모델이 본문 끝에 이어 붙일 때가 있다(서버에서 확인)
     # 고정 문장으로 끝나면 앞에서 줄을 바꿔 항상 따로 한 줄로 보이게 한다. 고정 문장이 없는 답(무관한 질문·되짚는 답)은 그대로
-    text = answer.rstrip()
+    # 모델이 끝에 마침표를 붙여 "…필요해요."로 줘도 알아보게, 비교 전에 끝 마침표를 뗀다
+    text = answer.rstrip().rstrip(".")
     if not text.endswith(NOTICE):
         return answer
     body = text[: -len(NOTICE)].rstrip()

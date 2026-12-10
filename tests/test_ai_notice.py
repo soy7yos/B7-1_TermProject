@@ -9,6 +9,11 @@ class NoticeOnOwnLineTests(unittest.TestCase):
         answer = "시간 간격을 두기도 합니다. " + NOTICE
         self.assertEqual(put_notice_on_own_line(answer), "시간 간격을 두기도 합니다.\n" + NOTICE)
 
+    def test_notice_with_trailing_period_also_moves(self):
+        # 모델이 고정 문장 끝에 마침표를 붙여도 알아보고, 정한 문구(마침표 없음) 그대로 따로 한 줄에 둔다
+        answer = "시간 간격을 두기도 합니다. " + NOTICE + "."
+        self.assertEqual(put_notice_on_own_line(answer), "시간 간격을 두기도 합니다.\n" + NOTICE)
+
     def test_notice_already_on_own_line_stays(self):
         answer = "시간 간격을 두기도 합니다.\n" + NOTICE
         self.assertEqual(put_notice_on_own_line(answer), answer)
