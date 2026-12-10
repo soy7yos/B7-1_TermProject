@@ -273,3 +273,36 @@ sudo systemctl daemon-reload && sudo systemctl enable --now chatbot
 서버 DB를 [DB 확인 가이드](#db-확인-가이드)의 쿼리로 조회한 결과:
 
 ![check_logs.sql 결과](docs/logs/server_check_logs.png)
+
+## 팀 역할
+
+| 이름 | GitHub | 맡은 부분 |
+| --- | --- | --- |
+| 강소연 (팀장) | `soy7yos` | 저장소·협업 규칙, 뼈대, DB 저장·조회, 공통 로그, 대화방·검색·운영 기록, 배포 |
+| 허연진 | `duswls98952` | 채팅 화면, 입력 검증, 내 대화 API·DB 확인 SQL, 로그인 화면 연결, 응답 범위 프롬프트, 사이드바 |
+| 이동현 | `cauchy-P` · `hyunslemma` | Gemini 호출·문맥·타임아웃, 주제 프롬프트, API 명세, 시나리오 테스트 |
+| 이열형 | `yhlee53` | 가입·로그인·접근 제어, 인증 테스트, 인증 방식 문서 |
+
+각자 한 일은 아래에 PR 번호와 함께 적습니다. 커밋 수는 저장소 맨 위에서 `git shortlog -sn --no-merges`로 확인합니다.
+
+### 강소연
+
+- 저장소와 협업 규칙: `develop` 브랜치·보호 규칙·이슈, 의존성·`.gitignore`·`.env.example`·PR 템플릿·CONTRIBUTING (#5), 최신 코드 받기 규칙과 `chat.py` 작업 순서 (#8), 커밋 prefix `test` (#26)
+- 뼈대: 기능별 라우터 등록, `users`·`chats` 표, `save_chat`·`get_chats` (#7)
+- 공통 로그: 요청 수신·DB 저장 성공/실패 로그, DB 오류를 `500 DB_ERROR`로 응답 (#13)
+- 배포: EC2 준비, systemd 상시 실행 서비스 파일 (#21), 서버 반영
+- JSON 응답에 `charset=utf-8` 명시 (#31)
+- README 시스템 구조·실행 방법·환경 변수·민감정보·로그 절 (#32)
+- 리뷰 승인: #9 #10 #11 #12 #14 #15 #16 #17 #22 #23 #25 #28 #33
+
+### 허연진
+
+<!-- 허연진: 한 일과 PR 번호 -->
+
+### 이동현
+
+<!-- 이동현: 한 일과 PR 번호 -->
+
+### 이열형
+
+<!-- 이열형: 한 일과 PR 번호 -->
