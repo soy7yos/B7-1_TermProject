@@ -19,6 +19,7 @@ class ConversationApiTests(unittest.TestCase):
         with closing(db.connect()) as conn, conn:
             conn.execute("INSERT INTO users (id, username, password_hash) VALUES (1, 'a', 'h'), (2, 'b', 'h')")
 
+        chat.recent_requests.clear()  # 속도 제한 기록은 모듈에 남으므로, 앞 테스트에서 보낸 질문이 세지지 않게 비운다
         self.user = 1  # 테스트 중에 바꿔서 다른 사용자로 요청한다
         app = FastAPI()
         app.dependency_overrides[get_current_user] = lambda: self.user
