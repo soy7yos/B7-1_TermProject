@@ -55,6 +55,17 @@
       text-overflow: ellipsis;    /* 긴 제목은 …으로 자른다 */
       white-space: nowrap;
     }
+    #search-form { padding: 0; border: 0; }
+    #search-input {
+      width: 100%;
+      padding: 8px 10px;
+      font-size: 14px;
+      border: 1px solid #ccd0d5;
+      border-radius: 8px;
+    }
+    .search-result { white-space: normal; }    /* 검색 결과는 두 줄(질문·시간)로 보여 준다 */
+    .search-time { display: block; font-size: 12px; color: #999; }
+    .side-note { margin: 4px 2px; font-size: 13px; color: #777; }
     .room:hover { background: #eef0f3; }
     .room.active { background: #e1e9fd; color: #1d4fc4; font-weight: 600; }
     .wrap {
@@ -127,6 +138,10 @@
     <!-- 대화방 목록 — 방 제목은 chat.js가 textContent로만 넣는다 -->
     <aside id="sidebar">
       <button id="new-chat" type="button">+ 새 대화</button>
+      <!-- 검색: 모든 방에서 질문·답을 찾는다. 결과를 누르면 그 방이 열린다 -->
+      <form id="search-form" role="search">
+        <input id="search-input" type="search" placeholder="지난 대화 검색" autocomplete="off">
+      </form>
       <nav id="rooms"></nav>
     </aside>
 

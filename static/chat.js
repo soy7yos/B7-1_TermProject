@@ -7,6 +7,8 @@ const button = document.getElementById("send-button");
 const messages = document.getElementById("messages");
 const roomList = document.getElementById("rooms");
 const newChatButton = document.getElementById("new-chat");
+const searchForm = document.getElementById("search-form");
+const searchInput = document.getElementById("search-input");
 
 let sending = false; // 답을 기다리는 동안 true — 연타해도 한 번만 보낸다
 let currentRoom = null; // 지금 보고 있는 대화방 번호 — null이면 아직 질문하지 않은 새 대화
@@ -59,6 +61,7 @@ async function loadRooms() {
     }
     const rooms = await res.json().catch(() => []);
     if (!res.ok) return [];
+    searchInput.value = ""; // 목록을 다시 그리면 검색 결과 보기는 끝낸다
     roomList.replaceChildren();
     for (const room of rooms) {
       const item = document.createElement("button");
@@ -75,6 +78,54 @@ async function loadRooms() {
   } catch (err) {
     addMessage("네트워크 오류: 대화 목록을 불러오지 못했습니다.", "bot error");
     return [];
+  }
+}
+
+// 사이드바에 짧은 안내 한 줄을 넣는다 (검색 결과 없음 등)
+function addSideNote(text) {
+  const p = document.createElement("p");
+  p.className = "side-note";
+  p.textContent = text;
+  roomList.appendChild(p);
+}
+
+// 모든 방에서 검색 — GET /api/me/chats?q=단어 (최신순, 최대 50개). 결과를 누르면 그 방을 연다
+async function search(word) {
+  try {
+    const res = await fetch("/api/me/chats?q=" + encodeURIComponent(word));
+    if (res.status === 401) {
+      location.href = "/login";
+      return;
+    }
+    const data = await res.json().catch(() => ({}));
+    roomList.replaceChildren();
+    if (!res.ok) {
+      addSideNote(data.message || "검색하지 못했습니다.");
+      return;
+    }
+    if (data.length === 0) {
+      addSideNote("찾는 대화가 없어요.");
+      return;
+    }
+    for (const chat of data) {
+      const item = document.createElement("button");
+      item.type = "button";
+      item.className = "room search-result";
+      const question = document.createElement("span");
+      question.textContent = chat.question;
+      const time = document.createElement("span");
+      time.className = "search-time";
+      time.textContent = new Date(chat.created_at).toLocaleString("ko-KR");
+      item.append(question, time);
+      item.addEventListener("click", async () => {
+        await openRoom(chat.conversation_id);
+        loadRooms(); // 검색을 끝내고 방 목록으로 돌아간다
+      });
+      roomList.appendChild(item);
+    }
+  } catch (err) {
+    roomList.replaceChildren();
+    addSideNote("네트워크 오류: 검색하지 못했습니다.");
   }
 }
 
@@ -132,6 +183,18 @@ async function start() {
 }
 
 newChatButton.addEventListener("click", newChat);
+searchForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  const word = searchInput.value.trim();
+  if (word) {
+    search(word);
+  } else {
+    loadRooms();
+  }
+});
+searchInput.addEventListener("input", () => {
+  if (!searchInput.value) loadRooms(); // 검색어를 지우면 방 목록으로 돌아간다
+});
 start();
 
 form.addEventListener("submit", async (event) => {
