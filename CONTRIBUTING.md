@@ -74,7 +74,8 @@
 - `GET /api/me/chats` → `[{"conversation_id", "question", "answer", "created_at"}, ...]` (최신순)
   - `?conversation_id=3` — 그 방 기록만. 남의 방이면 404 `NOT_FOUND`
   - `?q=단어` — 모든 방에서 질문·답에 그 단어가 든 기록, 최대 50개. 결과를 누르면 `conversation_id`로 그 방을 연다
-  - 둘 다 없으면 내 전체 기록 (지금과 같음). 둘을 같이 보내지 않는다
+  - 둘 다 없으면 내 전체 기록 (지금과 같음). 둘을 같이 보내지 않는다 — 같이 보내면 400 `BAD_QUERY`
+  - `q`의 `%`·`_`는 글자 그대로 찾는다. 화면에서 보낼 땐 `encodeURIComponent(q)`로 감싼다(안 그러면 `%`·`&`가 주소에서 깨진다)
   - `created_at`·`updated_at`은 UTC, `2026-12-07T05:00:00Z` 형식(DB 기본값이 이 모양). 화면에선 `new Date(created_at).toLocaleString('ko-KR')`
 - 함수
   - `get_current_user(request) -> user_id` — 처음엔 임시로 1 반환, D가 교체
