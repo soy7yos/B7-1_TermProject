@@ -1,6 +1,7 @@
 import base64
 import hashlib
 import hmac
+import logging
 import os
 import sqlite3
 from contextlib import closing
@@ -15,6 +16,8 @@ from itsdangerous import BadSignature, URLSafeTimedSerializer
 from app.db import connect
 
 router = APIRouter()
+# 아이디·비밀번호는 로그에 넣지 않는다 — 누가 어떤 결과였는지는 user_id·reason으로 충분하다
+log = logging.getLogger(__name__)
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 templates = Jinja2Templates(directory=BASE_DIR / "templates")
@@ -132,6 +135,7 @@ def login(
 ):
     normalized_username = username.strip()
     if not normalized_username or not password or len(password) > MAX_PASSWORD_LENGTH:
+        log.warning("login_fail")
         return _render_auth_form(
             request,
             "login",
@@ -147,6 +151,7 @@ def login(
         ).fetchone()
 
     if row is None or not _verify_password(password, row["password_hash"]):
+        log.warning("login_fail")
         return _render_auth_form(
             request,
             "login",
@@ -165,6 +170,7 @@ def login(
             (row["id"],),
         )
 
+    log.info("login_success user_id=%s", row["id"])
     return response
 
 
@@ -182,6 +188,7 @@ def signup(
     normalized_username = username.strip()
     validation_error = _validate_credentials(normalized_username, password)
     if validation_error:
+        log.warning("signup_fail reason=invalid")
         return _render_auth_form(
             request,
             "signup",
@@ -200,6 +207,7 @@ def signup(
                 )
                 user_id = cursor.lastrowid
     except sqlite3.IntegrityError:
+        log.warning("signup_fail reason=duplicate")
         return _render_auth_form(
             request,
             "signup",
@@ -210,11 +218,13 @@ def signup(
 
     response = RedirectResponse("/", status_code=303)
     _set_session_cookie(request, response, user_id, serializer)
+    log.info("signup_success user_id=%s", user_id)
     return response
 
 
 @router.post("/logout")
 async def logout():
+    log.info("logout")
     response = RedirectResponse("/login", status_code=303)
     response.delete_cookie(
         key=SESSION_COOKIE_NAME,

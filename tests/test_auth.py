@@ -197,3 +197,38 @@ class AuthSessionTests(unittest.TestCase):
             with self.subTest(endpoint=endpoint):
                 self.assertEqual(response.status_code, 401)
                 self.assertEqual(response.json(), expected)
+
+    def test_auth_events_are_logged(self):
+        with self.assertLogs(auth.log, level="INFO") as logs:
+            self.client.post(
+                "/signup",
+                data={"username": "test-user", "password": "test-password-123"},
+                follow_redirects=False,
+            )
+            self.client.post(
+                "/signup",
+                data={"username": "test-user", "password": "test-password-123"},
+                follow_redirects=False,
+            )
+            self.client.post(
+                "/signup",
+                data={"username": "other-user", "password": "short"},
+                follow_redirects=False,
+            )
+            self.client.post(
+                "/login",
+                data={"username": "test-user", "password": "test-password-123"},
+                follow_redirects=False,
+            )
+            self.client.post("/logout", follow_redirects=False)
+
+        self.assertEqual(
+            [record.getMessage() for record in logs.records],
+            [
+                "signup_success user_id=1",
+                "signup_fail reason=duplicate",
+                "signup_fail reason=invalid",
+                "login_success user_id=1",
+                "logout",
+            ],
+        )
