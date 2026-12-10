@@ -56,7 +56,7 @@ B7-1 웹 기반 AI 챗봇 서비스 (Codyssey Term Project)
 | ① 가입 | [통과](docs/scenario/yj/01_가입.png) | [통과](docs/scenario/dh/01_가입.png) |
 | ② 로그인 | [통과](docs/scenario/yj/02_로그인.png) | [통과](docs/scenario/dh/02_로그인.png) |
 | ③ 질문 3개 | [통과](docs/scenario/yj/03_질문3개.png) | [통과](docs/scenario/dh/03_질문3개.png) |
-| ④ 직전 질문 | [상이 (상담 안내만 표시)](docs/scenario/yj/04_직전질문.png) | [통과](docs/scenario/dh/04_직전질문.png) |
+| ④ 직전 질문 | [상이 → #30에서 고침](docs/scenario/yj/04_직전질문.png) | [통과](docs/scenario/dh/04_직전질문.png) |
 | ⑤ 범위 밖 질문 | [통과](docs/scenario/yj/05_범위밖.png) | [통과](docs/scenario/dh/05_범위밖.png) |
 | ⑥ 입력 검증 | [통과](docs/scenario/yj/06_입력검증.png) | [통과](docs/scenario/dh/06_입력검증.png) |
 | ⑦ 새로고침 | [통과](docs/scenario/yj/07_새로고침.png) | [통과](docs/scenario/dh/07_새로고침.png) |
