@@ -84,6 +84,7 @@ B7-1 웹 기반 AI 챗봇 서비스 (Codyssey Term Project)
 | `400` | `TOO_LONG` | 질문이 1,000자를 초과한 경우 |
 | `401` | `AUTH_REQUIRED` | 로그인 세션이 없거나 유효하지 않은 경우 |
 | `404` | `NOT_FOUND` | `conversation_id`가 없는 방이거나 남의 방인 경우. 두 경우를 구분하지 않아 남의 방이 있는지도 알 수 없습니다 |
+| `429` | `TOO_MANY_REQUESTS` | 한 사용자가 1분 안에 10번 넘게 보낸 경우. 방 확인·AI 호출·저장을 하지 않고 바로 거절합니다(운영 기록엔 남음). 거절된 요청은 세지 않아 1분 쉬면 다시 보낼 수 있습니다 |
 | `429` | `AI_BUSY` | Gemini 사용 한도를 초과한 경우. 1분 뒤 다시 시도하도록 안내합니다. |
 | `500` | `DB_ERROR` | 대화 기록을 조회하거나 저장하는 중 DB 오류가 발생한 경우 |
 | `502` | `AI_ERROR` | Gemini 호출이 다른 이유로 실패했거나 답변이 비어 있는 경우 |
@@ -141,6 +142,23 @@ B7-1 웹 기반 AI 챗봇 서비스 (Codyssey Term Project)
 | `401` | `AUTH_REQUIRED` | 로그인 세션이 없거나 유효하지 않은 경우 |
 | `404` | `NOT_FOUND` | `conversation_id`가 없는 방이거나 남의 방인 경우 |
 | `500` | `DB_ERROR` | DB 조회에 실패한 경우 |
+
+### `GET /health`
+
+서버가 살아 있는지 확인합니다. 로그인 없이 열리고, DB 파일을 실제로 열어 본 뒤 `200 OK`와 `{"status": "ok"}`를 반환합니다. DB를 열지 못하면 `500 DB_ERROR`입니다.
+
+```bash
+curl http://<서버 주소>:8000/health
+```
+
+### 모든 응답의 헤더
+
+| 헤더 | 값 | 이유 |
+| --- | --- | --- |
+| `X-Content-Type-Options` | `nosniff` | 브라우저가 파일 종류를 추측해 스크립트로 실행하지 않게 |
+| `X-Frame-Options` | `DENY` | 다른 사이트가 이 화면을 틀 안에 넣어 클릭을 속이지 못하게 |
+| `Referrer-Policy` | `same-origin` | 다른 사이트로 넘어갈 때 이 서비스 주소를 넘기지 않게 |
+| `Cache-Control` | `no-store` (JSON 응답만) | 대화·방 목록이 브라우저나 중간 서버에 저장되지 않게 |
 
 ## DB 구조
 
@@ -255,10 +273,10 @@ PYTHONUTF8=1 python -m sqlite3 chatbot.db < scripts/check_logs.sql
 브라우저  templates/chat.html · login.html + static/chat.js
    │  폼 전송(가입·로그인) · fetch(POST /chat, GET /api/me/…) · 세션 쿠키
    ▼
-FastAPI  app/main.py  라우터 등록 · 미들웨어(요청 수신 로그, JSON charset) · 오류 처리기(401, 500)
+FastAPI  app/main.py  라우터 등록 · 미들웨어(요청 수신 로그, JSON charset, 보안 헤더) · 오류 처리기(401, 500) · GET /health
    ├─ pages.py    GET /                       채팅 화면 (로그인 안 했으면 /login으로)
    ├─ auth.py     /signup /login /logout · get_current_user
-   ├─ chat.py     POST /chat                  방 확인 → 입력 검증 → 같은 방 최근 5쌍 → ask_ai → save_chat → 운영 기록
+   ├─ chat.py     POST /chat                  속도 제한 → 방 확인 → 입력 검증 → 같은 방 최근 5쌍 → ask_ai → save_chat → 운영 기록
    └─ history.py  GET /api/me/conversations   내 방 목록
                   GET /api/me/chats           내 대화 · ?conversation_id 방별 · ?q 검색
         │                                  │
@@ -269,15 +287,15 @@ FastAPI  app/main.py  라우터 등록 · 미들웨어(요청 수신 로그, JSO
 
 | 파일 | 역할 |
 | --- | --- |
-| `app/main.py` | 앱을 만들고 기능별 라우터를 등록만 합니다. 모든 요청이 지나는 미들웨어에서 요청 수신 로그를 남기고, DB 오류·로그인 필요를 API 약속 모양(`{"error", "message"}`)으로 바꿉니다 |
+| `app/main.py` | 앱을 만들고 기능별 라우터를 등록만 합니다. 모든 요청이 지나는 미들웨어에서 요청 수신 로그와 보안 헤더를 붙이고, DB 오류·로그인 필요를 API 약속 모양(`{"error", "message"}`)으로 바꿉니다 |
 | `app/pages.py` | 채팅 화면을 내줍니다. 로그인하지 않았으면 `/login`으로 보냅니다 |
 | `app/auth.py` | 가입·로그인·로그아웃, 비밀번호 해시, 세션 쿠키 확인(`get_current_user`) |
-| `app/chat.py` | 방이 내 것인지 확인하고, 질문을 검증하고, 같은 방의 최근 대화 5쌍과 함께 AI에 넘긴 뒤 답을 저장합니다. 요청마다 운영 기록을 남깁니다 |
+| `app/chat.py` | 1분 10번 속도 제한을 먼저 보고, 방이 내 것인지 확인하고, 질문을 검증하고, 같은 방의 최근 대화 5쌍과 함께 AI에 넘긴 뒤 답을 저장합니다. 요청마다 운영 기록을 남깁니다 |
 | `app/ai.py` | Gemini를 비동기로 호출한다(`client.aio` + `await`). 시간 초과·한도 초과·그 밖의 실패를 구분합니다 |
 | `app/history.py` | 로그인한 사용자의 방 목록·대화·검색 결과만 돌려줍니다 |
 | `app/db.py` | 표를 만들고(`init_db`), 대화 저장(`save_chat`, 방이 없으면 같이 만듦)·조회(`get_chats`)·방 목록(`get_conversations`)·방 주인 확인(`is_my_conversation`)·검색(`search_chats`)·운영 기록(`save_chat_request`)을 맡습니다 |
 
-`POST /chat` 한 번의 흐름: 요청 수신 로그 → 로그인 확인 → 방이 내 것인지 확인(아니면 404) → 빈 입력·1,000자 검사(실패하면 AI를 부르지 않고 400) → 같은 방의 최근 대화 5쌍 조회 → Gemini 호출(30초) → 답을 받은 뒤에만 DB 저장(새 방이면 이때 방도 만듦) → 운영 기록 한 줄 → `{"answer", "conversation_id"}` 반환. AI가 실패하면 저장까지 가지 않으므로 실패한 질문도, 빈 방도 남지 않습니다.
+`POST /chat` 한 번의 흐름: 요청 수신 로그 → 로그인 확인 → 1분 10번 넘었는지 확인(넘으면 429) → 방이 내 것인지 확인(아니면 404) → 빈 입력·1,000자 검사(실패하면 AI를 부르지 않고 400) → 같은 방의 최근 대화 5쌍 조회 → Gemini 호출(30초) → 답을 받은 뒤에만 DB 저장(새 방이면 이때 방도 만듦) → 운영 기록 한 줄 → `{"answer", "conversation_id"}` 반환. AI가 실패하면 저장까지 가지 않으므로 실패한 질문도, 빈 방도 남지 않습니다.
 
 기능마다 파일을 나눈 이유: 네 사람이 각자 자기 파일만 고치면 같은 줄을 동시에 고칠 일이 줄어듭니다. `main.py`는 등록만 하므로 거의 바뀌지 않습니다.
 
