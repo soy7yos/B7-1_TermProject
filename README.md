@@ -82,6 +82,7 @@ B7-1 웹 기반 AI 챗봇 서비스 (Codyssey Term Project)
 | --- | --- | --- |
 | `400` | `EMPTY_INPUT` | 질문이 비었거나 공백만 있는 경우 |
 | `400` | `TOO_LONG` | 질문이 1,000자를 초과한 경우 |
+| `400` | `BAD_REQUEST` | 본문이 없거나 `message`가 글자가 아니거나 JSON이 아닌 경우. 모든 API 공통이며 FastAPI 기본 `422` 대신 이 모양으로 응답합니다 |
 | `401` | `AUTH_REQUIRED` | 로그인 세션이 없거나 유효하지 않은 경우 |
 | `404` | `NOT_FOUND` | `conversation_id`가 없는 방이거나 남의 방인 경우. 두 경우를 구분하지 않아 남의 방이 있는지도 알 수 없습니다 |
 | `429` | `TOO_MANY_REQUESTS` | 한 사용자가 1분 안에 10번 넘게 보낸 경우. 방 확인·AI 호출·저장을 하지 않고 바로 거절합니다(운영 기록엔 남음). 거절된 요청은 세지 않아 1분 쉬면 다시 보낼 수 있습니다 |
@@ -273,7 +274,7 @@ PYTHONUTF8=1 python -m sqlite3 chatbot.db < scripts/check_logs.sql
 브라우저  templates/chat.html · login.html + static/chat.js
    │  폼 전송(가입·로그인) · fetch(POST /chat, GET /api/me/…) · 세션 쿠키
    ▼
-FastAPI  app/main.py  라우터 등록 · 미들웨어(요청 수신 로그, JSON charset, 보안 헤더) · 오류 처리기(401, 500) · GET /health
+FastAPI  app/main.py  라우터 등록 · 미들웨어(요청 번호·요청 수신 로그, JSON charset, 보안 헤더) · 오류 처리기(400, 401, 500) · GET /health
    ├─ pages.py    GET /                       채팅 화면 (로그인 안 했으면 /login으로)
    ├─ auth.py     /signup /login /logout · get_current_user
    ├─ chat.py     POST /chat                  속도 제한 → 방 확인 → 입력 검증 → 같은 방 최근 5쌍 → ask_ai → save_chat → 운영 기록
@@ -287,7 +288,7 @@ FastAPI  app/main.py  라우터 등록 · 미들웨어(요청 수신 로그, JSO
 
 | 파일 | 역할 |
 | --- | --- |
-| `app/main.py` | 앱을 만들고 기능별 라우터를 등록만 합니다. 모든 요청이 지나는 미들웨어에서 요청 수신 로그와 보안 헤더를 붙이고, DB 오류·로그인 필요를 API 약속 모양(`{"error", "message"}`)으로 바꿉니다 |
+| `app/main.py` | 앱을 만들고 기능별 라우터를 등록만 합니다. 모든 요청이 지나는 미들웨어에서 요청 번호를 정하고 요청 수신 로그와 보안 헤더를 붙이고, 형식 오류·DB 오류·로그인 필요를 API 약속 모양(`{"error", "message"}`)으로 바꿉니다 |
 | `app/pages.py` | 채팅 화면을 내줍니다. 로그인하지 않았으면 `/login`으로 보냅니다 |
 | `app/auth.py` | 가입·로그인·로그아웃, 비밀번호 해시, 세션 쿠키 확인(`get_current_user`) |
 | `app/chat.py` | 1분 10번 속도 제한을 먼저 보고, 방이 내 것인지 확인하고, 질문을 검증하고, 같은 방의 최근 대화 5쌍과 함께 AI에 넘긴 뒤 답을 저장합니다. 요청마다 운영 기록을 남깁니다 |
@@ -295,7 +296,7 @@ FastAPI  app/main.py  라우터 등록 · 미들웨어(요청 수신 로그, JSO
 | `app/history.py` | 로그인한 사용자의 방 목록·대화·검색 결과만 돌려줍니다 |
 | `app/db.py` | 표를 만들고(`init_db`), 대화 저장(`save_chat`, 방이 없으면 같이 만듦)·조회(`get_chats`)·방 목록(`get_conversations`)·방 주인 확인(`is_my_conversation`)·검색(`search_chats`)·운영 기록(`save_chat_request`)을 맡습니다 |
 
-`POST /chat` 한 번의 흐름: 요청 수신 로그 → 로그인 확인 → 1분 10번 넘었는지 확인(넘으면 429) → 방이 내 것인지 확인(아니면 404) → 빈 입력·1,000자 검사(실패하면 AI를 부르지 않고 400) → 같은 방의 최근 대화 5쌍 조회 → Gemini 호출(30초) → 답을 받은 뒤에만 DB 저장(새 방이면 이때 방도 만듦) → 운영 기록 한 줄 → `{"answer", "conversation_id"}` 반환. AI가 실패하면 저장까지 가지 않으므로 실패한 질문도, 빈 방도 남지 않습니다.
+`POST /chat` 한 번의 흐름: 요청 수신 로그 → 로그인 확인 → 1분 10번 넘었는지 확인(넘으면 429) → 방이 내 것인지 확인(아니면 404) → 빈 입력·1,000자 검사(실패하면 AI를 부르지 않고 400) → 같은 방의 최근 대화 5쌍 조회 → Gemini 호출(30초) → 답을 받은 뒤에만 DB 저장(새 방이면 이때 방도 만듦) → 운영 기록 한 줄과 `chat_done` 로그 → `{"answer", "conversation_id"}` 반환. AI가 실패하면 저장까지 가지 않으므로 실패한 질문도, 빈 방도 남지 않습니다.
 
 기능마다 파일을 나눈 이유: 네 사람이 각자 자기 파일만 고치면 같은 줄을 동시에 고칠 일이 줄어듭니다. `main.py`는 등록만 하므로 거의 바뀌지 않습니다.
 
@@ -401,21 +402,33 @@ sudo systemctl start chatbot
 - 키는 코드와 문서에 쓰지 않고 `.env`에서만 읽습니다. `.env`는 `.gitignore`에 있어 커밋되지 않습니다. 저장소에는 이름만 적은 `.env.example`이 있습니다.
 - `*.db`도 `.gitignore`에 있습니다. 사용자 아이디와 대화가 들어 있어서입니다.
 - 서버의 `.env`는 `chmod 600`으로 서버 계정(`ubuntu`)만 읽을 수 있습니다.
+- 대화가 든 DB 파일도 서버 계정만 읽습니다. 서비스 파일의 `UMask=0077`로 서버가 새로 만드는 `chatbot.db`·`-wal`·`-shm`이, `backup.sh`의 `umask 077`로 백업 파일이 `-rw-------`로 생깁니다. 이 설정 전에 만든 파일은 한 번 `chmod 600 chatbot.db* backups/*.db`로 맞춥니다.
 - 비밀번호는 원문을 저장하지 않고 `pbkdf2_sha256` 해시만 저장합니다.
-- Gemini 무료 등급을 쓰므로 질문에 실제 개인정보를 넣지 않습니다.
+- Gemini 무료 등급을 쓰므로 질문에 실제 개인정보를 넣지 않습니다. 가입 화면과 빈 대화방 소개에 대화가 저장되고 Google Gemini로 전송된다는 것, 이름·진단명 같은 개인 건강정보는 적지 말라는 안내를 보여 줍니다.
 
 ## 로그
 
-모든 로그는 `시간 수준 모듈 이벤트 key=value` 한 줄입니다. 서버에서는 `journalctl -u chatbot`에 쌓입니다. 질문 내용과 답은 로그에 남기지 않습니다.
+모든 로그는 `시간 수준 모듈 req=요청번호 이벤트 key=value` 한 줄입니다. 질문 내용과 답, 아이디·비밀번호는 로그에 남기지 않습니다.
+
+- **요청 번호**: 요청마다 8자리 번호를 정해 그 요청이 남기는 모든 줄에 `req=`로 붙입니다. 두 사람이 동시에 물어도 `journalctl -u chatbot | grep req=1a2b3c4d`로 한 요청의 줄만 모아 봅니다. 같은 번호를 응답 헤더 `X-Request-ID`로도 돌려주어, 사용자가 오류를 알려 오면 브라우저 개발자 도구의 이 번호로 서버 로그를 찾습니다.
+- **시각**: 서버 시계 기준입니다. EC2 서버는 UTC라 한국 시간보다 9시간 이릅니다.
+- **보관**: 서버에서는 systemd 저널(`journalctl -u chatbot`)에 쌓입니다. 저널이 정한 용량을 넘으면 오래된 것부터 지워지며, 지금 쓰는 양은 `journalctl --disk-usage`로 봅니다.
 
 | 이벤트 | 남기는 곳 | 뜻 |
 | --- | --- | --- |
 | `request_received method= path=` | `app/main.py` 미들웨어 | 요청을 받음 |
+| `request_invalid method= path= fields=` | `app/main.py` | 형식이 틀린 요청(`400 BAD_REQUEST`). 어느 칸이 틀렸는지만 남기고 보낸 값은 남기지 않음 |
+| `db_error method= path=` | `app/main.py` | DB 오류로 `500 DB_ERROR`를 응답함, 원인(traceback) 포함. 조회 실패도 여기 남음 |
 | `ai_call_start` | `app/ai.py` | Gemini 호출 시작 |
 | `ai_call_success latency_ms=` | `app/ai.py` | 답을 받음, 걸린 시간 |
-| `ai_call_failure error= latency_ms=` | `app/ai.py` | `AI_TIMEOUT`·`AI_BUSY`·`AI_ERROR` 중 무엇으로 실패했는지 |
-| `db_save_success user_id= chat_id=` | `app/db.py` | 질문·답 저장 성공 |
+| `ai_call_failure error= cause= latency_ms=` | `app/ai.py` | `AI_TIMEOUT`·`AI_BUSY`·`AI_ERROR` 중 무엇으로 실패했는지와 실제 예외 이름. `AI_ERROR`면 원인(traceback) 포함 |
+| `db_save_success user_id= conversation_id= chat_id=` | `app/db.py` | 질문·답 저장 성공 |
 | `db_save_fail user_id=` | `app/db.py` | 저장 실패, 원인(traceback) 포함 |
+| `chat_request_save_fail user_id= status=` | `app/db.py` | 운영 기록(`chat_requests`) 저장 실패, 원인 포함. 사용자 응답은 그대로 나감 |
+| `chat_done user_id= conversation_id= status= latency_ms=` | `app/chat.py` | 질문 하나가 끝남. 누가 보냈고 어떻게 끝났는지(`ok`·오류 코드), 전체 걸린 시간 |
+| `signup_success user_id=` · `signup_fail reason=invalid\|duplicate` | `app/auth.py` | 가입 성공, 가입 실패(아이디·비밀번호 길이 / 이미 있는 아이디) |
+| `login_success user_id=` · `login_fail` | `app/auth.py` | 로그인 성공·실패. 실패엔 아이디도 남기지 않음(비밀번호를 아이디 칸에 잘못 넣는 경우가 있어서) |
+| `logout` | `app/auth.py` | 로그아웃 |
 
 서버에서 질문 하나를 처리한 로그 (요청 → AI → DB 저장 → 200):
 
@@ -452,6 +465,7 @@ sudo systemctl start chatbot
 - 대화방·운영 기록 DB: `conversations`·`chat_requests` 표, 외래 키·WAL·`busy_timeout`, 기존 대화를 "이전 대화" 방으로 한 번만 옮기기, ERD·`admin_stats.sql` (#35)
 - 대화방·검색 API: 새 방·방 목록·방별 기록·`LIKE` 검색(`%`·`_` 이스케이프), 남의 방 `404`, 요청마다 운영 기록 (#37)
 - 속도 제한 `429 TOO_MANY_REQUESTS`(1분 10번), 보안 헤더·JSON `no-store`, `GET /health` (#40)
+- 운영 보강: DB 조회 실패 로그, 형식 오류 `400 BAD_REQUEST` (#52), 요청 번호 `req=`·`X-Request-ID`·`chat_done` 로그 (#55), DB·백업 파일 권한, README 로그·오류 표 갱신
 - 리뷰 승인: #9 #10 #11 #12 #14 #15 #16 #17 #22 #23 #25 #28 #33 #36 #38 #39
 
 ### 허연진
@@ -465,6 +479,7 @@ sudo systemctl start chatbot
 - 시나리오 테스트 캡처 `docs/scenario/yj/` (#28)
 - 응답 범위 프롬프트: 범위 밖을 의료 판단·무관한 질문으로 나누기, 대화 확인 예시 빼기, 마크다운 기호 막기 (#36)
 - 사이드바: 대화방 목록·새 대화·검색, 빈 방 소개와 예시 질문, 429 안내, 다크 모드·좁은 화면 (#38)
+- AI 로그를 공통 서식으로 맞추고 실패 원인(`cause=`) 남기기 (#53), 가입 화면·빈 방에 저장·Gemini 전송·개인 건강정보 안내 (#54), 가입·로그인·로그아웃 로그 (#56)
 - 리뷰 승인: #5 #7 #8 #13 #21 #26 #30 #31 #32 #34 #35 #37
 
 ### 이동현
