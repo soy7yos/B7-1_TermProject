@@ -3,39 +3,133 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>AI 챗봇</title>
+  <title>영양제 안내 챗봇</title>
   <style>
+    /* 색은 변수로 모아 두고, 기기가 다크 모드면 아래 @media에서 값만 바꾼다 */
+    :root {
+      color-scheme: light dark;
+      --page: #f4f5f7;
+      --panel: #fff;
+      --side: #f9fafb;
+      --text: #222;
+      --muted: #777;
+      --faint: #999;
+      --line: #e3e5e8;
+      --field: #ccd0d5;
+      --hover: #eef0f3;
+      --bot: #eef0f3;
+      --accent: #2f6fed;
+      --accent-off: #9db6ee;
+      --active: #e1e9fd;
+      --active-text: #1d4fc4;
+      --error-bg: #fdecec;
+      --error-text: #b42318;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --page: #0f1115;
+        --panel: #181a1f;
+        --side: #14161a;
+        --text: #e6e8eb;
+        --muted: #a0a4ab;
+        --faint: #80858d;
+        --line: #2a2d33;
+        --field: #3a3e45;
+        --hover: #23262c;
+        --bot: #23262c;
+        --accent: #3d7bf2;
+        --accent-off: #2c4a85;
+        --active: #1f2d4d;
+        --active-text: #9dbcff;
+        --error-bg: #3a1d1d;
+        --error-text: #ff9b91;
+      }
+    }
     * { box-sizing: border-box; }
     body {
       margin: 0;
       font-family: -apple-system, "Segoe UI", "Malgun Gothic", sans-serif;
-      background: #f4f5f7;
-      color: #222;
+      background: var(--page);
+      color: var(--text);
     }
-    .wrap {
-      max-width: 720px;
+    button, input { font-family: inherit; color: inherit; }
+    /* 왼쪽 대화방 목록 + 오른쪽 채팅. 100dvh — 휴대폰 주소창이 보였다 숨었다 해도 입력창이 화면 밖으로 밀리지 않게 */
+    .app {
+      position: relative;
+      max-width: 1000px;
       height: 100vh;
+      height: 100dvh;
       margin: 0 auto;
       display: flex;
+      background: var(--panel);
+    }
+    #sidebar {
+      width: 240px;
+      flex-shrink: 0;
+      display: flex;
       flex-direction: column;
-      background: #fff;
+      gap: 8px;
+      padding: 16px 12px;
+      border-right: 1px solid var(--line);
+      background: var(--side);
+      overflow-y: auto;
+    }
+    #new-chat {
+      padding: 10px;
+      font-size: 14px;
+      border: 1px solid var(--field);
+      border-radius: 8px;
+      background: var(--panel);
+      cursor: pointer;
+    }
+    #search-input {
+      width: 100%;
+      padding: 8px 10px;
+      font-size: 14px;
+      border: 1px solid var(--field);
+      border-radius: 8px;
+      background: var(--panel);
+    }
+    .room {
+      display: block;
+      width: 100%;
+      padding: 8px 10px;
+      font-size: 14px;
+      text-align: left;
+      border: 0;
+      border-radius: 8px;
+      background: none;
+      cursor: pointer;
+      overflow: hidden;
+      text-overflow: ellipsis;    /* 긴 제목은 …으로 자른다 */
+      white-space: nowrap;
+    }
+    .room:hover { background: var(--hover); }
+    .room.active { background: var(--active); color: var(--active-text); font-weight: 600; }
+    .search-result { white-space: normal; }    /* 검색 결과는 두 줄(질문·시간)로 보여 준다 */
+    .search-time { display: block; font-size: 12px; color: var(--faint); }
+    .side-note { margin: 4px 2px; font-size: 13px; color: var(--muted); }
+    .wrap {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
     }
     header {
       display: flex;
       align-items: center;
-      justify-content: space-between;
+      gap: 10px;
       padding: 16px 20px;
-      border-bottom: 1px solid #e3e5e8;
+      border-bottom: 1px solid var(--line);
     }
-    header h1 { margin: 0; font-size: 18px; }
-    header form { padding: 0; border: 0; }
-    #logout-button {
+    header h1 { flex: 1; margin: 0; font-size: 18px; }
+    #rooms-toggle { display: none; }    /* 좁은 화면에서만 보인다 */
+    #rooms-toggle, #logout-button {
       padding: 6px 12px;
       font-size: 14px;
-      border: 1px solid #ccd0d5;
+      border: 1px solid var(--field);
       border-radius: 8px;
-      background: #fff;
-      color: #444;
+      background: var(--panel);
       cursor: pointer;
     }
     #messages {
@@ -54,48 +148,97 @@
       white-space: pre-wrap;      /* 답의 줄바꿈을 그대로 보여 준다 */
       word-break: break-word;
     }
-    .msg.user { align-self: flex-end; background: #2f6fed; color: #fff; }
-    .msg.bot { align-self: flex-start; background: #eef0f3; }
-    .msg.pending { color: #777; }
-    .msg.error { background: #fdecec; color: #b42318; }
-    .time { align-self: flex-start; margin-top: -6px; font-size: 12px; color: #999; }
-    form { display: flex; gap: 8px; padding: 12px 20px; border-top: 1px solid #e3e5e8; }
+    .msg.user { align-self: flex-end; background: var(--accent); color: #fff; }
+    .msg.bot { align-self: flex-start; background: var(--bot); }
+    .msg.pending { color: var(--muted); }
+    .msg.error { background: var(--error-bg); color: var(--error-text); }
+    /* 빈 방 안내: 소개 두 줄 + 예시 질문 버튼 */
+    .intro { margin: auto; text-align: center; color: var(--muted); line-height: 1.6; }
+    .intro p { margin: 0 0 4px; }
+    .examples { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; }
+    .example {
+      padding: 10px 14px;
+      font-size: 14px;
+      border: 1px solid var(--field);
+      border-radius: 10px;
+      background: var(--panel);
+      cursor: pointer;
+    }
+    .example:hover { background: var(--hover); }
+    .time { align-self: flex-start; margin-top: -6px; font-size: 12px; color: var(--faint); }
+    #chat-form { display: flex; gap: 8px; padding: 12px 20px; border-top: 1px solid var(--line); }
     #message-input {
       flex: 1;
+      min-width: 0;
       padding: 10px 12px;
-      font-size: 15px;
-      border: 1px solid #ccd0d5;
+      font-size: 16px;            /* 16px보다 작으면 아이폰이 입력할 때 화면을 확대한다 */
+      border: 1px solid var(--field);
       border-radius: 8px;
+      background: var(--panel);
     }
     #send-button {
       padding: 0 18px;
       font-size: 15px;
       border: 0;
       border-radius: 8px;
-      background: #2f6fed;
+      background: var(--accent);
       color: #fff;
       cursor: pointer;
     }
-    #send-button:disabled { background: #9db6ee; cursor: default; }
+    #send-button:disabled { background: var(--accent-off); cursor: default; }
+
+    /* 좁은 화면(휴대폰): 사이드바를 접어 두고 "대화 목록" 버튼으로 채팅 위에 펼친다 */
+    @media (max-width: 640px) {
+      #rooms-toggle { display: block; }
+      #sidebar {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        left: 0;
+        z-index: 10;
+        width: min(280px, 85%);
+        box-shadow: 0 0 24px rgba(0, 0, 0, 0.25);
+        transform: translateX(-100%);
+        visibility: hidden;
+      }
+      .sidebar-open #sidebar { transform: none; visibility: visible; }
+      header { padding: 12px 14px; }
+      #messages { padding: 14px; }
+      #chat-form { padding: 10px 14px; }
+      .msg { max-width: 90%; }
+    }
   </style>
 </head>
 <body>
-  <div class="wrap">
-    <header>
-      <h1>AI 챗봇</h1>
-      <!-- 로그아웃은 POST — 세션 쿠키를 지우고 /login으로 보낸다 -->
-      <form method="post" action="/logout">
-        <button id="logout-button" type="submit">로그아웃</button>
+  <div class="app">
+    <!-- 대화방 목록 — 방 제목은 chat.js가 textContent로만 넣는다 -->
+    <aside id="sidebar">
+      <button id="new-chat" type="button">+ 새 대화</button>
+      <!-- 검색: 모든 방에서 질문·답을 찾는다. 결과를 누르면 그 방이 열린다 -->
+      <form id="search-form" role="search">
+        <input id="search-input" type="search" placeholder="지난 대화 검색" autocomplete="off">
       </form>
-    </header>
+      <nav id="rooms"></nav>
+    </aside>
 
-    <!-- 질문과 답이 차례로 쌓이는 곳 — 내용은 chat.js가 textContent로만 넣는다 -->
-    <main id="messages" aria-live="polite"></main>
+    <div class="wrap">
+      <header>
+        <button id="rooms-toggle" type="button" aria-controls="sidebar" aria-expanded="false">대화 목록</button>
+        <h1>영양제 안내 챗봇</h1>
+        <!-- 로그아웃은 POST — 세션 쿠키를 지우고 /login으로 보낸다 -->
+        <form method="post" action="/logout">
+          <button id="logout-button" type="submit">로그아웃</button>
+        </form>
+      </header>
 
-    <form id="chat-form">
-      <input id="message-input" type="text" placeholder="질문을 입력하세요" autocomplete="off" autofocus>
-      <button id="send-button" type="submit">전송</button>
-    </form>
+      <!-- 질문과 답이 차례로 쌓이는 곳 — 내용은 chat.js가 textContent로만 넣는다 -->
+      <main id="messages" aria-live="polite"></main>
+
+      <form id="chat-form">
+        <input id="message-input" type="text" placeholder="질문을 입력하세요" autocomplete="off" autofocus>
+        <button id="send-button" type="submit">전송</button>
+      </form>
+    </div>
   </div>
 
   <script src="/static/chat.js"></script>
