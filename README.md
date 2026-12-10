@@ -331,7 +331,7 @@ http://127.0.0.1:8000 을 열면 로그인 화면이 나옵니다. 가입한 뒤
 보안 그룹은 SSH 22를 관리자 IP에만, TCP 8000을 전체에 엽니다.
 
 ```bash
-sudo apt update && sudo apt install -y python3-venv git
+sudo apt update && sudo apt install -y python3-venv git sqlite3
 git clone https://github.com/soy7yos/B7-1_TermProject.git
 cd B7-1_TermProject
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
@@ -344,9 +344,32 @@ sudo systemctl daemon-reload && sudo systemctl enable --now chatbot
 
 | 할 일 | 명령 |
 | --- | --- |
-| 새 코드 반영 | `git pull && sudo systemctl restart chatbot` |
+| 새 코드 반영 | `sh deploy/backup.sh && git pull && sudo systemctl restart chatbot` (반영 전에 백업부터) |
 | 상태 보기 | `sudo systemctl status chatbot` |
 | 로그 보기 | `journalctl -u chatbot -f` |
+
+### 백업과 복구
+
+[`deploy/backup.sh`](deploy/backup.sh)가 `chatbot.db`를 `backups/chatbot_YYYYMMDD.db`로 떠 두고, 14일 지난 백업은 지웁니다. `cp`가 아니라 `sqlite3 .backup`을 쓰는 이유는 WAL 모드에서는 막 저장한 내용이 `chatbot.db-wal`에 따로 있어서, 파일을 그냥 복사하면 그 내용이 빠지거나 깨질 수 있기 때문입니다. `chatbot.db`가 없으면 빈 DB를 백업하지 않고 `backup_fail`을 남기고 멈춥니다. 백업 파일은 `.gitignore`의 `*.db`에 걸려 저장소에 올라가지 않습니다.
+
+하루 1회 자동 실행(한 번만 설정): `crontab -e`를 열고 아래 한 줄을 넣습니다. EC2 서버 시계는 UTC라 `18시`가 한국 시간 새벽 3시입니다.
+
+```
+0 18 * * * sh /home/ubuntu/B7-1_TermProject/deploy/backup.sh >> /home/ubuntu/backup.log 2>&1
+```
+
+확인: `crontab -l`로 줄이 들어갔는지, 다음 날 `ls backups/`와 `tail ~/backup.log`(`backup_ok file=…`)로 백업이 생겼는지 봅니다.
+
+복구(예: 12월 10일 백업으로 되돌리기):
+
+```bash
+cd ~/B7-1_TermProject
+sudo systemctl stop chatbot
+sqlite3 chatbot.db ".backup chatbot_before_restore.db"   # 되돌리기 전 상태도 남겨 둔다(backup.sh는 같은 날짜 백업을 덮어써서 안 씀)
+cp backups/chatbot_20261210.db chatbot.db
+rm -f chatbot.db-wal chatbot.db-shm                # 옛 DB에 남은 WAL 조각이 되돌린 DB에 섞이지 않게
+sudo systemctl start chatbot
+```
 
 ## 환경 변수
 
