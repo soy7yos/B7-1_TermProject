@@ -1,12 +1,15 @@
-// 채팅 화면 동작: 질문을 POST /chat으로 보내고 답을 화면에 붙인다
-// 규칙: 사용자 입력·챗봇 답은 textContent로만 넣는다 (innerHTML 금지 — XSS)
+// 채팅 화면 동작: 대화방을 고르고, 질문을 POST /chat으로 보내고 답을 화면에 붙인다
+// 규칙: 사용자 입력·챗봇 답·방 제목은 textContent로만 넣는다 (innerHTML 금지 — XSS)
 
 const form = document.getElementById("chat-form");
 const input = document.getElementById("message-input");
 const button = document.getElementById("send-button");
 const messages = document.getElementById("messages");
+const roomList = document.getElementById("rooms");
+const newChatButton = document.getElementById("new-chat");
 
 let sending = false; // 답을 기다리는 동안 true — 연타해도 한 번만 보낸다
+let currentRoom = null; // 지금 보고 있는 대화방 번호 — null이면 아직 질문하지 않은 새 대화
 
 // 말풍선 하나를 만들어 목록 끝에 붙이고 돌려준다
 function addMessage(text, className) {
@@ -39,18 +42,71 @@ function setSending(on) {
   button.disabled = on;
 }
 
-// 화면을 열면 내 지난 대화를 불러온다 — GET /api/me/chats는 최신순이라 뒤집어서 오래된 것부터 붙인다
-async function loadHistory() {
-  setSending(true); // 불러오는 동안 전송을 막아 새 대화가 지난 대화보다 위에 끼지 않게 한다
+// 목록에서 지금 방만 강조한다
+function markActiveRoom() {
+  for (const item of roomList.children) {
+    item.classList.toggle("active", Number(item.dataset.id) === currentRoom);
+  }
+}
+
+// 내 대화방 목록을 사이드바에 그린다 — 서버가 마지막 질문이 최근인 방부터 준다
+async function loadRooms() {
   try {
-    const res = await fetch("/api/me/chats");
+    const res = await fetch("/api/me/conversations");
     if (res.status === 401) { // 로그인이 풀렸다(만료·로그아웃) — 로그인 화면으로
+      location.href = "/login";
+      return [];
+    }
+    const rooms = await res.json().catch(() => []);
+    if (!res.ok) return [];
+    roomList.replaceChildren();
+    for (const room of rooms) {
+      const item = document.createElement("button");
+      item.type = "button";
+      item.className = "room";
+      item.dataset.id = room.id;
+      item.textContent = room.title;
+      item.title = room.title; // 잘린 제목은 마우스를 올리면 전체가 보인다
+      item.addEventListener("click", () => openRoom(room.id));
+      roomList.appendChild(item);
+    }
+    markActiveRoom();
+    return rooms;
+  } catch (err) {
+    addMessage("네트워크 오류: 대화 목록을 불러오지 못했습니다.", "bot error");
+    return [];
+  }
+}
+
+// 새 대화 — 방은 첫 질문을 보낼 때 서버가 만든다(빈 방이 쌓이지 않게)
+function newChat() {
+  if (sending) return;
+  currentRoom = null;
+  messages.replaceChildren();
+  markActiveRoom();
+  input.focus();
+}
+
+// 방 하나의 기록을 불러온다 — GET /api/me/chats?conversation_id=N은 최신순이라 뒤집어서 오래된 것부터 붙인다
+async function openRoom(id) {
+  if (sending) return;
+  setSending(true); // 불러오는 동안 전송을 막아 새 대화가 지난 대화보다 위에 끼지 않게 한다
+  currentRoom = id;
+  messages.replaceChildren();
+  markActiveRoom();
+  try {
+    const res = await fetch("/api/me/chats?conversation_id=" + id);
+    if (res.status === 401) {
       location.href = "/login";
       return;
     }
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
       addMessage(data.message || "지난 대화를 불러오지 못했습니다.", "bot error");
+      if (res.status === 404) { // 없는 방 — 새 대화로 두고 목록을 다시 받는다
+        currentRoom = null;
+        loadRooms();
+      }
       return;
     }
     for (const chat of data.reverse()) {
@@ -65,7 +121,18 @@ async function loadHistory() {
   }
 }
 
-loadHistory();
+// 화면을 열면 가장 최근 방을 연다 — 방이 없으면 새 대화
+async function start() {
+  const rooms = await loadRooms();
+  if (rooms.length > 0) {
+    openRoom(rooms[0].id);
+  } else {
+    newChat();
+  }
+}
+
+newChatButton.addEventListener("click", newChat);
+start();
 
 form.addEventListener("submit", async (event) => {
   event.preventDefault(); // 폼 기본 동작(페이지 새로고침)을 막는다
@@ -78,11 +145,14 @@ form.addEventListener("submit", async (event) => {
   input.value = "";
   const bubble = addMessage("답변 생성 중…", "bot pending");
 
+  // 방 번호를 같이 보내야 AI가 같은 방의 앞 대화를 기억한다. 새 대화면 빼서 서버가 방을 만들게 한다
+  const body = currentRoom === null ? { message } : { message, conversation_id: currentRoom };
+
   try {
     const res = await fetch("/chat", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ message: message }),
+      body: JSON.stringify(body),
     });
     if (res.status === 401) { // 로그인이 풀렸다 — 질문은 저장되지 않았으니 로그인 화면으로 보낸다
       location.href = "/login";
@@ -93,10 +163,16 @@ form.addEventListener("submit", async (event) => {
     if (res.ok) {
       showResult(bubble, data.answer, false);
       addTime(new Date()); // 방금 저장된 대화 — 지난 대화와 같은 모양으로 지금 시간을 붙인다
+      currentRoom = data.conversation_id; // 새 대화였으면 서버가 만든 방 번호를 기억한다
+      loadRooms(); // 새 방이 생겼거나 방 순서가 바뀌었다
     } else {
       // 실패 응답은 {"error", "message"} 모양 — message를 보여 준다
       showResult(bubble, data.message || "요청을 처리하지 못했습니다. 잠시 뒤 다시 시도해 주세요.", true);
       input.value = message; // 실패한 질문은 저장되지 않으니 다시 보낼 수 있게 돌려 둔다
+      if (data.error === "NOT_FOUND") { // 그 사이 방이 없어졌다 — 다시 보내면 새 방으로 가게
+        currentRoom = null;
+        loadRooms();
+      }
     }
   } catch (err) {
     // 서버에 닿지 못함 (서버 꺼짐·인터넷 끊김)

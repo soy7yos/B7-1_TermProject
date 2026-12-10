@@ -12,13 +12,56 @@
       background: #f4f5f7;
       color: #222;
     }
-    .wrap {
-      max-width: 720px;
+    /* 왼쪽 대화방 목록 + 오른쪽 채팅 */
+    .app {
+      max-width: 1000px;
       height: 100vh;
       margin: 0 auto;
       display: flex;
-      flex-direction: column;
       background: #fff;
+    }
+    #sidebar {
+      width: 240px;
+      flex-shrink: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding: 16px 12px;
+      border-right: 1px solid #e3e5e8;
+      background: #f9fafb;
+      overflow-y: auto;
+    }
+    #new-chat {
+      padding: 10px;
+      font-size: 14px;
+      border: 1px solid #ccd0d5;
+      border-radius: 8px;
+      background: #fff;
+      color: #222;
+      cursor: pointer;
+    }
+    .room {
+      display: block;
+      width: 100%;
+      padding: 8px 10px;
+      font-size: 14px;
+      text-align: left;
+      border: 0;
+      border-radius: 8px;
+      background: none;
+      color: #333;
+      cursor: pointer;
+      overflow: hidden;
+      text-overflow: ellipsis;    /* 긴 제목은 …으로 자른다 */
+      white-space: nowrap;
+    }
+    .room:hover { background: #eef0f3; }
+    .room.active { background: #e1e9fd; color: #1d4fc4; font-weight: 600; }
+    .wrap {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
     }
     header {
       display: flex;
@@ -80,22 +123,30 @@
   </style>
 </head>
 <body>
-  <div class="wrap">
-    <header>
-      <h1>AI 챗봇</h1>
-      <!-- 로그아웃은 POST — 세션 쿠키를 지우고 /login으로 보낸다 -->
-      <form method="post" action="/logout">
-        <button id="logout-button" type="submit">로그아웃</button>
+  <div class="app">
+    <!-- 대화방 목록 — 방 제목은 chat.js가 textContent로만 넣는다 -->
+    <aside id="sidebar">
+      <button id="new-chat" type="button">+ 새 대화</button>
+      <nav id="rooms"></nav>
+    </aside>
+
+    <div class="wrap">
+      <header>
+        <h1>AI 챗봇</h1>
+        <!-- 로그아웃은 POST — 세션 쿠키를 지우고 /login으로 보낸다 -->
+        <form method="post" action="/logout">
+          <button id="logout-button" type="submit">로그아웃</button>
+        </form>
+      </header>
+
+      <!-- 질문과 답이 차례로 쌓이는 곳 — 내용은 chat.js가 textContent로만 넣는다 -->
+      <main id="messages" aria-live="polite"></main>
+
+      <form id="chat-form">
+        <input id="message-input" type="text" placeholder="질문을 입력하세요" autocomplete="off" autofocus>
+        <button id="send-button" type="submit">전송</button>
       </form>
-    </header>
-
-    <!-- 질문과 답이 차례로 쌓이는 곳 — 내용은 chat.js가 textContent로만 넣는다 -->
-    <main id="messages" aria-live="polite"></main>
-
-    <form id="chat-form">
-      <input id="message-input" type="text" placeholder="질문을 입력하세요" autocomplete="off" autofocus>
-      <button id="send-button" type="submit">전송</button>
-    </form>
+    </div>
   </div>
 
   <script src="/static/chat.js"></script>
