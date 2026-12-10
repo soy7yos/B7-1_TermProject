@@ -70,6 +70,7 @@
   - 400 `{"error": "EMPTY_INPUT" | "TOO_LONG", "message": "안내 문장"}`
   - 401 `AUTH_REQUIRED` 로그인 안 함 · 404 `NOT_FOUND` 없는 방이나 남의 방 · 429 `TOO_MANY_REQUESTS` 한 사용자가 1분에 10번 넘게 보냄 · 504 `AI_TIMEOUT` · 429 `AI_BUSY`(무료 한도 초과, "1분 뒤 다시") · 502 `AI_ERROR` · 500 `DB_ERROR` — 모두 `{"error", "message"}` 모양
   - 자동 재시도는 하지 않는다 — 실패한 질문은 저장되지 않으니 사용자가 다시 보내면 된다
+  - 본문이 없거나 `message`가 글자가 아니거나 JSON이 아닌 요청은 400 `BAD_REQUEST` (모든 API 공통, FastAPI 기본 422 대신)
 - `GET /api/me/conversations` → `[{"id", "title", "updated_at"}, ...]` (마지막 질문이 최근인 방부터)
 - `GET /api/me/chats` → `[{"conversation_id", "question", "answer", "created_at"}, ...]` (최신순)
   - `?conversation_id=3` — 그 방 기록만. 남의 방이면 404 `NOT_FOUND`
