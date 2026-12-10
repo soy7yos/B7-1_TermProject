@@ -5,6 +5,34 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% if mode == "signup" %}회원가입{% else %}로그인{% endif %} - 영양제 안내 챗봇</title>
   <style>
+    /* 채팅 화면(chat.html)과 같은 약봉투 디자인 — 색 변수도 같은 값 */
+    :root {
+      color-scheme: light dark;
+      --page: #fff;
+      --card: #fff;
+      --ink: #14262c;
+      --muted: #5b6b70;
+      --line: #d3dcdf;
+      --frame: #14262c;
+      --accent: #0d7480;
+      --on-accent: #fff;
+      --error-bg: #fbe9e7;
+      --error-text: #a8261b;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --page: #11181b;
+        --card: #161f23;
+        --ink: #e2eaec;
+        --muted: #93a4a9;
+        --line: #2c3a3f;
+        --frame: #5c7076;
+        --accent: #4bb3bd;
+        --on-accent: #0b1a1d;
+        --error-bg: #3a1d1d;
+        --error-text: #ff9b91;
+      }
+    }
     * { box-sizing: border-box; }
     body {
       min-height: 100vh;
@@ -12,59 +40,88 @@
       display: grid;
       place-items: center;
       padding: 20px;
-      font-family: -apple-system, "Segoe UI", "Malgun Gothic", sans-serif;
-      background: #f4f5f7;
-      color: #222;
+      font-family: Pretendard, -apple-system, "Apple SD Gothic Neo", "Segoe UI", "Malgun Gothic", sans-serif;
+      background: var(--page);
+      color: var(--ink);
     }
     main {
       width: 100%;
       max-width: 400px;
-      padding: 28px;
-      border: 1px solid #e3e5e8;
-      border-radius: 12px;
-      background: #fff;
+      padding: 0 32px 32px;
+      border: 1.5px solid var(--frame);
+      border-radius: 10px;
+      background: var(--card);
     }
-    h1 { margin: 0 0 8px; font-size: 24px; }
-    .description { margin: 0 0 24px; color: #666; }
-    label { display: block; margin: 16px 0 6px; font-weight: 600; }
+    /* 약봉투 위쪽 절취선 */
+    .tear {
+      margin: 0 -32px 22px;
+      padding: 12px 32px;
+      border-bottom: 2px dashed var(--frame);
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--accent);
+    }
+    .pill { transform: rotate(-35deg); }
+    h1 { margin: 14px 0 4px; font-size: 24px; font-weight: 900; }
+    .description { margin: 0 0 22px; font-size: 14px; color: var(--muted); }
+    label { display: block; margin: 14px 0 6px; font-size: 13.5px; font-weight: 600; }
     input {
       width: 100%;
-      padding: 11px 12px;
-      border: 1px solid #ccd0d5;
-      border-radius: 8px;
+      padding: 12px 14px;
       font: inherit;
+      font-size: 16px;            /* 16px보다 작으면 아이폰이 입력할 때 화면을 확대한다 */
+      color: inherit;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: var(--card);
+      outline: none;
     }
+    input:focus { border-color: var(--accent); }
+    .hint { margin: 6px 0 0; font-size: 12.5px; color: var(--muted); }
     button {
       width: 100%;
       margin-top: 22px;
-      padding: 11px;
+      padding: 13px;
       border: 0;
-      border-radius: 8px;
-      background: #2f6fed;
-      color: #fff;
+      border-radius: 999px;
+      background: var(--accent);
+      color: var(--on-accent);
       font: inherit;
-      font-weight: 600;
+      font-size: 15px;
+      font-weight: 700;
       cursor: pointer;
     }
     .error {
-      margin: 16px 0 0;
+      margin: 0 0 6px;
       padding: 10px 12px;
+      font-size: 13.5px;
+      border: 1.5px solid var(--error-text);
       border-radius: 8px;
-      background: #fdecec;
-      color: #b42318;
+      background: var(--error-bg);
+      color: var(--error-text);
     }
-    .switch { margin: 20px 0 0; text-align: center; }
-    a { color: #2f6fed; }
+    .switch { margin: 18px 0 0; text-align: center; font-size: 14px; color: var(--muted); }
+    a { color: var(--accent); font-weight: 700; }
+    @media (max-width: 480px) {
+      main { padding: 0 20px 24px; }
+      .tear { margin: 0 -20px 20px; padding: 12px 20px; }
+    }
   </style>
 </head>
 <body>
   <main>
+    <div class="tear" aria-hidden="true">✂ - - - 영양제 안내 챗봇 - - -</div>
+    <svg class="pill" width="30" height="16" viewBox="0 0 34 18" aria-hidden="true"><rect x="1" y="1" width="32" height="16" rx="8" fill="var(--card)" stroke="var(--accent)" stroke-width="2"/><path d="M9 1h8v16H9a8 8 0 0 1 0-16z" fill="var(--accent)"/></svg>
     {% if mode == "signup" %}
     <h1>회원가입</h1>
-    <p class="description">계정을 만들어 대화 기록을 저장하세요.</p>
+    <p class="description">계정을 만들면 대화가 저장돼요.</p>
     {% else %}
     <h1>로그인</h1>
-    <p class="description">계정에 로그인해 채팅을 시작하세요.</p>
+    <p class="description">영양제 안내 챗봇에서 지난 대화를 이어 보세요.</p>
+    {% endif %}
+
+    {% if error %}
+    <p class="error" role="alert">{{ error }}</p>
     {% endif %}
 
     <form method="post" action="/{{ mode }}">
@@ -90,19 +147,18 @@
         autocomplete="{% if mode == 'signup' %}new-password{% else %}current-password{% endif %}"
         required
       >
+      {% if mode == "signup" %}
+      <p class="hint">아이디 3~32자, 비밀번호 8~128자</p>
+      {% endif %}
 
       <button type="submit">{% if mode == "signup" %}가입하기{% else %}로그인{% endif %}</button>
     </form>
-
-    {% if error %}
-    <p class="error" role="alert">{{ error }}</p>
-    {% endif %}
 
     <p class="switch">
       {% if mode == "signup" %}
       이미 계정이 있나요? <a href="/login">로그인</a>
       {% else %}
-      계정이 없나요? <a href="/signup">회원가입</a>
+      처음이신가요? <a href="/signup">회원가입</a>
       {% endif %}
     </p>
   </main>
