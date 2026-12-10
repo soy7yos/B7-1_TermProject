@@ -232,3 +232,20 @@ class AuthSessionTests(unittest.TestCase):
                 "logout",
             ],
         )
+
+    def test_login_fail_log_has_no_username_or_password(self):
+        self._create_user()
+        password = "wrong-password-456"
+
+        with self.assertLogs(auth.log, level="INFO") as logs:
+            response = self.client.post(
+                "/login",
+                data={"username": "test-user", "password": password},
+                follow_redirects=False,
+            )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual([record.getMessage() for record in logs.records], ["login_fail"])
+        for line in logs.output:
+            self.assertNotIn(password, line)
+            self.assertNotIn("test-user", line)
