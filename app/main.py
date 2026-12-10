@@ -10,6 +10,7 @@ load_dotenv()  # 아래 모듈들이 import될 때 키를 읽을 수 있게 .env
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 
 from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from app import auth, chat, history, pages
@@ -61,9 +62,23 @@ def health():
 # DB 오류를 여기서 한 번에 API 약속 모양으로 바꾼다 — chat.py·history.py가 각자 try를 두지 않아도 된다
 @app.exception_handler(sqlite3.Error)
 async def db_error(request: Request, exc: sqlite3.Error):
+    # 저장 실패는 db.py가 남기지만 조회(대화 목록·검색·/health) 실패는 여기 말곤 흔적이 없다 — 원인(traceback)까지 남긴다
+    log.error("db_error method=%s path=%s", request.method, request.url.path, exc_info=exc)
     return JSONResponse(
         status_code=500,
         content={"error": "DB_ERROR", "message": "대화 기록을 처리하지 못했어요. 잠시 후 다시 시도해 주세요."},
+    )
+
+
+# 본문이 없거나 message가 글자가 아니거나 JSON이 아닌 요청도 FastAPI 기본 422 {"detail"} 대신 약속 모양으로 — 화면은 message 하나만 읽으면 된다
+@app.exception_handler(RequestValidationError)
+async def bad_request(request: Request, exc: RequestValidationError):
+    # 어느 칸이 틀렸는지만 남긴다 — exc.errors()의 input에는 사용자가 보낸 질문이 그대로 들어 있다
+    fields = ",".join(".".join(map(str, e["loc"])) for e in exc.errors())
+    log.warning("request_invalid method=%s path=%s fields=%s", request.method, request.url.path, fields)
+    return JSONResponse(
+        status_code=400,
+        content={"error": "BAD_REQUEST", "message": "요청 형식이 올바르지 않아요. 화면을 새로고침한 뒤 다시 시도해 주세요."},
     )
 
 
