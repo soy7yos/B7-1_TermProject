@@ -1,5 +1,6 @@
 import sqlite3
 import time
+from collections import defaultdict, deque
 
 from fastapi import APIRouter, Depends
 from fastapi.responses import JSONResponse
@@ -12,6 +13,12 @@ from app.db import get_chats, is_my_conversation, save_chat, save_chat_request
 router = APIRouter()
 
 MAX_MESSAGE_LENGTH = 1000  # 질문 최대 글자 수 — 넘으면 AI를 부르지 않고 400
+RATE_LIMIT = 10  # 한 사용자가 RATE_WINDOW초 안에 보낼 수 있는 질문 수 — 넘으면 AI를 부르지 않고 429
+RATE_WINDOW = 60
+
+# 사용자별로 최근 1분 안에 받은 요청 시각. 요청이 들어오는 순간 세서, 답을 기다리는 동안 여러 개를 동시에 보내도 막힌다
+# shortcut: 서버 메모리라 재시작하면 비고 uvicorn 프로세스 하나에서만 맞다, 프로세스를 늘리면 DB나 Redis로 옮긴다
+recent_requests = defaultdict(deque)
 
 
 class ChatRequest(BaseModel):
@@ -42,8 +49,24 @@ def elapsed_ms(started):
     return round((time.perf_counter() - started) * 1000)
 
 
+def over_rate_limit(user_id):
+    now = time.monotonic()  # 시계를 바꿔도 거꾸로 가지 않는 시간 — 간격 재기용
+    times = recent_requests[user_id]
+    while times and now - times[0] >= RATE_WINDOW:  # 1분이 지난 요청은 버린다
+        times.popleft()
+    if len(times) >= RATE_LIMIT:
+        return True  # 막힌 요청은 세지 않는다 — 1분 동안 멈추면 다시 보낼 수 있다
+    times.append(now)
+    return False
+
+
 async def answer(body, user_id):
     # 돌려주는 값: (운영 기록 status, 확인된 방 번호, 응답)
+    # 속도 제한을 가장 먼저 — 너무 자주 보내면 방 확인·AI 호출·저장을 하나도 하지 않는다
+    if over_rate_limit(user_id):
+        return "TOO_MANY_REQUESTS", None, error(
+            429, "TOO_MANY_REQUESTS", f"질문을 너무 자주 보냈어요. 1분에 {RATE_LIMIT}번까지 보낼 수 있어요. 잠시 뒤 다시 보내 주세요."
+        )
     # 방 확인을 맨 먼저 — 확인 전의 방 번호는 운영 기록에도 남기지 않는다(없는 번호면 외래 키에 걸린다)
     room = body.conversation_id
     if room is not None and not is_my_conversation(user_id, room):

@@ -1,5 +1,6 @@
 import logging
 import sqlite3
+from contextlib import closing
 
 from dotenv import load_dotenv
 
@@ -12,7 +13,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from app import auth, chat, history, pages
-from app.db import init_db
+from app.db import connect, init_db
 
 init_db()  # 서버가 뜰 때 표가 없으면 만든다 (IF NOT EXISTS라 다시 떠도 기존 기록은 그대로)
 
@@ -34,6 +35,27 @@ async def json_utf8(request: Request, call_next):
     if response.headers.get("content-type") == "application/json":
         response.headers["content-type"] = "application/json; charset=utf-8"
     return response
+
+
+# 모든 응답에 브라우저 보안 헤더를 한 번에 붙인다 — 페이지·API 파일을 하나도 안 고쳐도 된다
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"  # 파일 종류를 추측해 스크립트로 실행하지 않게
+    response.headers["X-Frame-Options"] = "DENY"  # 다른 사이트가 우리 화면을 몰래 틀 안에 넣어 클릭을 속이지 못하게
+    response.headers["Referrer-Policy"] = "same-origin"  # 다른 사이트로 넘어갈 때 우리 주소를 알려 주지 않게
+    # JSON 응답에는 내 대화·방 목록이 담긴다 — 브라우저나 중간 서버가 저장해 두지 않게 한다
+    if response.headers.get("content-type", "").startswith("application/json"):
+        response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+# 서버가 살아 있는지 보는 주소 — 로그인 없이 열리고, DB 파일도 실제로 열어 본다(열리지 않으면 아래 처리기가 500 DB_ERROR)
+@app.get("/health")
+def health():
+    with closing(connect()) as conn:
+        conn.execute("SELECT 1")
+    return {"status": "ok"}
 
 
 # DB 오류를 여기서 한 번에 API 약속 모양으로 바꾼다 — chat.py·history.py가 각자 try를 두지 않아도 된다
