@@ -7,7 +7,7 @@ from time import perf_counter
 from google import genai
 from google.genai import errors, types
 
-logger = logging.getLogger("uvicorn.error").getChild(__name__)
+logger = logging.getLogger(__name__)
 
 MODEL = "gemini-3.5-flash-lite"
 TIMEOUT_SECONDS = 30
