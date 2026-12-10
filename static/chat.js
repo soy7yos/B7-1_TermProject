@@ -15,11 +15,33 @@ const app = document.querySelector(".app");
 let sending = false; // 답을 기다리는 동안 true — 연타해도 한 번만 보낸다
 let currentRoom = null; // 지금 보고 있는 대화방 번호 — null이면 아직 질문하지 않은 새 대화
 
+// AI 답 마지막 줄의 고정 문장 — 첫째가 지금 문구(app/ai.py NOTICE), 둘째는 #50 전에 저장된 지난 답의 문구
+const NOTES = ["참고용 정보예요. 복용 전에 약사와 상담해 주세요", "참고용이며 정확한 판단은 약사 상담이 필요해요"];
+
+// 답을 넣는다 — 끝이 고정 문장이면 따로 떼어 .note 줄로 보여 준다(본문에 붙어 온 예전 답도 같이)
+function setAnswer(div, text) {
+  const body = text.trimEnd();
+  const notice = NOTES.find((n) => body.endsWith(n) || body.endsWith(n + "."));
+  if (!notice) {
+    div.textContent = text;
+    return;
+  }
+  div.textContent = body.slice(0, body.lastIndexOf(notice)).trimEnd();
+  const note = document.createElement("span");
+  note.className = "note";
+  note.textContent = notice;
+  div.appendChild(note);
+}
+
 // 말풍선 하나를 만들어 목록 끝에 붙이고 돌려준다
 function addMessage(text, className) {
   const div = document.createElement("div");
   div.className = "msg " + className;
-  div.textContent = text;
+  if (className === "bot") {
+    setAnswer(div, text);
+  } else {
+    div.textContent = text;
+  }
   messages.appendChild(div);
   messages.scrollTop = messages.scrollHeight;
   return div;
@@ -27,7 +49,11 @@ function addMessage(text, className) {
 
 // "답변 생성 중…" 말풍선을 결과(답 또는 오류 안내)로 바꾼다
 function showResult(bubble, text, isError) {
-  bubble.textContent = text;
+  if (isError) {
+    bubble.textContent = text;
+  } else {
+    setAnswer(bubble, text);
+  }
   bubble.className = isError ? "msg bot error" : "msg bot";
   messages.scrollTop = messages.scrollHeight;
 }
@@ -227,7 +253,7 @@ async function start() {
 
 newChatButton.addEventListener("click", newChat);
 roomsToggle.addEventListener("click", () => setSidebarOpen(!app.classList.contains("sidebar-open")));
-// 펼친 사이드바 바깥(채팅 쪽)을 누르면 접는다 — 펼치면 "대화 목록" 버튼이 가려지기 때문
+// 펼친 사이드바 바깥(채팅 쪽)을 누르면 접는다 — 펼치면 "목록" 버튼이 가려지기 때문
 document.querySelector(".wrap").addEventListener("click", (event) => {
   if (event.target !== roomsToggle) setSidebarOpen(false);
 });
