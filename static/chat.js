@@ -81,6 +81,37 @@ async function loadRooms() {
   }
 }
 
+// 빈 방 안내 — 무엇을 물어볼 수 있는지 소개하고, 예시 질문을 누르면 입력창에 채운다(바로 보내지는 않는다)
+const EXAMPLE_QUESTIONS = [
+  "요즘 눈이 자주 피로한데 어떤 영양제를 먹어 보면 좋을까요?",
+  "비타민D는 아침에 먹는 게 좋아요, 저녁에 먹는 게 좋아요?",
+  "마그네슘이랑 칼슘을 같이 먹어도 되나요?",
+];
+
+function showIntro() {
+  const intro = document.createElement("div");
+  intro.className = "intro";
+  const line1 = document.createElement("p");
+  line1.textContent = "영양제 성분, 섭취 시점, 함께 먹을 때의 주의점을 안내해 드려요.";
+  const line2 = document.createElement("p");
+  line2.textContent = "참고용 정보이니 정확한 판단은 의사·약사와 상담해 주세요.";
+  const examples = document.createElement("div");
+  examples.className = "examples";
+  for (const question of EXAMPLE_QUESTIONS) {
+    const example = document.createElement("button");
+    example.type = "button";
+    example.className = "example";
+    example.textContent = question;
+    example.addEventListener("click", () => {
+      input.value = question;
+      input.focus();
+    });
+    examples.appendChild(example);
+  }
+  intro.append(line1, line2, examples);
+  messages.appendChild(intro);
+}
+
 // 사이드바에 짧은 안내 한 줄을 넣는다 (검색 결과 없음 등)
 function addSideNote(text) {
   const p = document.createElement("p");
@@ -134,6 +165,7 @@ function newChat() {
   if (sending) return;
   currentRoom = null;
   messages.replaceChildren();
+  showIntro();
   markActiveRoom();
   input.focus();
 }
@@ -160,6 +192,7 @@ async function openRoom(id) {
       }
       return;
     }
+    if (data.length === 0) showIntro();
     for (const chat of data.reverse()) {
       addMessage(chat.question, "user");
       addMessage(chat.answer, "bot");
@@ -204,6 +237,7 @@ form.addEventListener("submit", async (event) => {
   const message = input.value;
   // 빈 입력 검사는 서버(입력 검증)가 한다 — 화면은 서버가 준 안내를 보여 준다
   setSending(true);
+  messages.querySelector(".intro")?.remove(); // 첫 질문을 보내면 빈 방 안내를 치운다
   addMessage(message, "user");
   input.value = "";
   const bubble = addMessage("답변 생성 중…", "bot pending");
