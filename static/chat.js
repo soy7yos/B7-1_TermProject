@@ -129,6 +129,10 @@ function showIntro() {
   line1.textContent = "영양제 성분, 섭취 시점, 함께 먹을 때의 주의점을 안내해 드려요.";
   const line2 = document.createElement("p");
   line2.textContent = "참고용 정보이니 정확한 판단은 의사·약사와 상담해 주세요.";
+  // 무엇이 저장·전송되는지 알리고, 개인 건강정보는 적지 않게 한다
+  const privacy = document.createElement("p");
+  privacy.textContent =
+    "대화는 지난 기록을 보여 주려고 저장돼요. 질문은 Google Gemini로 전송돼요. 이름·진단명 같은 개인 건강정보는 적지 말아 주세요.";
   const examples = document.createElement("div");
   examples.className = "examples";
   for (const question of EXAMPLE_QUESTIONS) {
@@ -142,7 +146,7 @@ function showIntro() {
     });
     examples.appendChild(example);
   }
-  intro.append(line1, line2, examples);
+  intro.append(line1, line2, privacy, examples);
   messages.appendChild(intro);
 }
 
