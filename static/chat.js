@@ -9,6 +9,8 @@ const roomList = document.getElementById("rooms");
 const newChatButton = document.getElementById("new-chat");
 const searchForm = document.getElementById("search-form");
 const searchInput = document.getElementById("search-input");
+const roomsToggle = document.getElementById("rooms-toggle");
+const app = document.querySelector(".app");
 
 let sending = false; // 답을 기다리는 동안 true — 연타해도 한 번만 보낸다
 let currentRoom = null; // 지금 보고 있는 대화방 번호 — null이면 아직 질문하지 않은 새 대화
@@ -42,6 +44,12 @@ function addTime(date) {
 function setSending(on) {
   sending = on;
   button.disabled = on;
+}
+
+// 좁은 화면에서 사이드바를 펼치고 접는다 (넓은 화면에선 늘 보이므로 영향이 없다)
+function setSidebarOpen(open) {
+  app.classList.toggle("sidebar-open", open);
+  roomsToggle.setAttribute("aria-expanded", String(open));
 }
 
 // 목록에서 지금 방만 강조한다
@@ -163,6 +171,7 @@ async function search(word) {
 // 새 대화 — 방은 첫 질문을 보낼 때 서버가 만든다(빈 방이 쌓이지 않게)
 function newChat() {
   if (sending) return;
+  setSidebarOpen(false);
   currentRoom = null;
   messages.replaceChildren();
   showIntro();
@@ -173,6 +182,7 @@ function newChat() {
 // 방 하나의 기록을 불러온다 — GET /api/me/chats?conversation_id=N은 최신순이라 뒤집어서 오래된 것부터 붙인다
 async function openRoom(id) {
   if (sending) return;
+  setSidebarOpen(false); // 방을 고르면 좁은 화면에선 사이드바를 접고 채팅을 보여 준다
   setSending(true); // 불러오는 동안 전송을 막아 새 대화가 지난 대화보다 위에 끼지 않게 한다
   currentRoom = id;
   messages.replaceChildren();
@@ -216,6 +226,11 @@ async function start() {
 }
 
 newChatButton.addEventListener("click", newChat);
+roomsToggle.addEventListener("click", () => setSidebarOpen(!app.classList.contains("sidebar-open")));
+// 펼친 사이드바 바깥(채팅 쪽)을 누르면 접는다 — 펼치면 "대화 목록" 버튼이 가려지기 때문
+document.querySelector(".wrap").addEventListener("click", (event) => {
+  if (event.target !== roomsToggle) setSidebarOpen(false);
+});
 searchForm.addEventListener("submit", (event) => {
   event.preventDefault();
   const word = searchInput.value.trim();
