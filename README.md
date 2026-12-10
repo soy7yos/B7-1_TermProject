@@ -432,7 +432,12 @@ sudo systemctl daemon-reload && sudo systemctl enable --now chatbot
 
 ### 이동현
 
-<!-- 이동현: 한 일과 PR 번호 -->
+- Gemini 호출: 비동기 호출, 30초 타임아웃, AI 오류 응답과 호출 로그 (#12)
+- 대화 문맥: 최근 대화 5쌍을 Gemini에 전달 (#14), 직전 질문을 되짚는 후속 질문 처리 (#30)
+- 영양제 주제 프롬프트: 답변 범위와 약사 상담 안내, README 프로젝트 개요와 사용 시나리오 (#16)
+- README API 명세: `POST /chat`·`GET /api/me/chats` 요청·응답 예시 (#24), 미로그인 응답 `401 AUTH_REQUIRED` (#29)
+- 테스트: 로그인 도입 후 채팅 테스트에 인증 의존성 재정의와 테스트 사용자 추가 (#27)
+- 외부 서버 시나리오 테스트: 가입부터 대화방 분리와 검색까지 13단계 검증, 캡처 제출 ([#42](https://github.com/soy7yos/B7-1_TermProject/pull/42), 리뷰 대기)
 
 ### 이열형
 
