@@ -114,7 +114,11 @@
     <svg class="pill" width="30" height="16" viewBox="0 0 34 18" aria-hidden="true"><rect x="1" y="1" width="32" height="16" rx="8" fill="var(--card)" stroke="var(--accent)" stroke-width="2"/><path d="M9 1h8v16H9a8 8 0 0 1 0-16z" fill="var(--accent)"/></svg>
     {% if mode == "signup" %}
     <h1>회원가입</h1>
-    <p class="description">계정을 만들면 대화가 저장돼요.</p>
+    <p class="description">
+      대화는 지난 기록을 보여 주려고 저장돼요.<br>
+      질문은 Google Gemini로 전송돼요.<br>
+      이름·진단명 같은 개인 건강정보는 적지 말아 주세요.
+    </p>
     {% else %}
     <h1>로그인</h1>
     <p class="description">영양제 안내 챗봇에서 지난 대화를 이어 보세요.</p>
