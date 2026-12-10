@@ -79,17 +79,28 @@ class AskAITests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((raised.exception.status_code, raised.exception.error), (429, "AI_BUSY"))
         self.assertIn("1분 뒤 다시", raised.exception.message)
         self.assertEqual(len(self.requests), 1)
-        start, failure = [record.getMessage() for record in logs.records]
-        self.assertEqual(start, "ai_call_start")
-        self.assertRegex(failure, r"^ai_call_failure error=AI_BUSY latency_ms=\d+\.\d+$")
+        start, failure = logs.records
+        self.assertEqual(start.getMessage(), "ai_call_start")
+        self.assertRegex(
+            failure.getMessage(),
+            r"^ai_call_failure error=AI_BUSY cause=ClientError latency_ms=\d+\.\d+$",
+        )
+        self.assertFalse(failure.exc_info)
 
     async def test_server_error_is_ai_error_and_is_not_retried(self):
         self.response = http.Response(503, json={"error": {"code": 503}})
-        with self.assertRaises(ai.AIError) as raised:
-            await ai.ask_ai([], "새 질문")
+        with self.assertLogs(ai.logger, level="WARNING") as logs:
+            with self.assertRaises(ai.AIError) as raised:
+                await ai.ask_ai([], "새 질문")
 
         self.assertEqual((raised.exception.status_code, raised.exception.error), (502, "AI_ERROR"))
         self.assertEqual(len(self.requests), 1)
+        [failure] = logs.records
+        self.assertRegex(
+            failure.getMessage(),
+            r"^ai_call_failure error=AI_ERROR cause=ServerError latency_ms=\d+\.\d+$",
+        )
+        self.assertTrue(failure.exc_info)
 
     async def test_upstream_timeout_is_not_retried(self):
         self.response = http.Response(504, json={"error": {"code": 504}})

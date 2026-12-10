@@ -7,7 +7,7 @@ from time import perf_counter
 from google import genai
 from google.genai import errors, types
 
-logger = logging.getLogger("uvicorn.error").getChild(__name__)
+logger = logging.getLogger(__name__)
 
 MODEL = "gemini-3.5-flash-lite"
 TIMEOUT_SECONDS = 30
@@ -164,9 +164,11 @@ async def ask_ai(history: list[tuple[str, str]], message: str) -> str:
         else:
             failure = AIError()
         logger.warning(
-            "ai_call_failure error=%s latency_ms=%.1f",
+            "ai_call_failure error=%s cause=%s latency_ms=%.1f",
             failure.error,
+            type(exc).__name__,
             (perf_counter() - started_at) * 1000,
+            exc_info=failure.error == "AI_ERROR",
         )
         raise failure from None
 
