@@ -126,6 +126,12 @@ class AuthSessionTests(unittest.TestCase):
             self.client.get("/test/session-user").json(),
             {"user_id": 1},
         )
+        with closing(db.connect()) as conn:
+            row = conn.execute(
+                "SELECT last_login_at FROM users WHERE username = ?",
+                ("test-user",),
+            ).fetchone()
+        self.assertIsNotNone(row["last_login_at"])
 
     def test_login_rejects_invalid_credentials_without_session_cookie(self):
         self._create_user()
@@ -148,6 +154,12 @@ class AuthSessionTests(unittest.TestCase):
                     response.text,
                 )
                 self.assertNotIn("set-cookie", response.headers)
+                with closing(db.connect()) as conn:
+                    row = conn.execute(
+                        "SELECT last_login_at FROM users WHERE username = ?",
+                        ("test-user",),
+                    ).fetchone()
+                self.assertIsNone(row["last_login_at"])
 
     def test_logout_deletes_session_cookie(self):
         self._create_user()

@@ -158,6 +158,13 @@ def login(
     serializer = _session_serializer()
     response = RedirectResponse("/", status_code=303)
     _set_session_cookie(request, response, row["id"], serializer)
+
+    with closing(connect()) as conn, conn:
+        conn.execute(
+            "UPDATE users SET last_login_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = ?",
+            (row["id"],),
+        )
+
     return response
 
 
