@@ -1,13 +1,30 @@
+import contextvars
 import logging
 import sqlite3
+import uuid
 from contextlib import closing
 
 from dotenv import load_dotenv
 
 load_dotenv()  # 아래 모듈들이 import될 때 키를 읽을 수 있게 .env를 가장 먼저 불러온다
 
-# 모든 모듈이 같은 모양(시간 수준 모듈 이벤트 key=value)으로 찍게 여기서 한 번만 정한다
-logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+# 요청마다 짧은 번호를 하나 정해 두면, 두 사람이 동시에 물어도 로그 줄을 요청별로 묶어 볼 수 있다
+# contextvars는 요청(작업)마다 따로 보관되는 값이라, 동시에 들어온 요청끼리 번호가 섞이지 않는다
+request_id = contextvars.ContextVar("request_id", default="-")
+_make_record = logging.getLogRecordFactory()
+
+
+# 로그 한 줄이 만들어질 때마다 지금 요청의 번호를 붙인다 — 각 파일의 로그 문장은 하나도 안 고쳐도 된다
+def _record_with_request_id(*args, **kwargs):
+    record = _make_record(*args, **kwargs)
+    record.req = request_id.get()
+    return record
+
+
+logging.setLogRecordFactory(_record_with_request_id)
+
+# 모든 모듈이 같은 모양(시간 수준 모듈 요청번호 이벤트 key=value)으로 찍게 여기서 한 번만 정한다
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s req=%(req)s %(message)s")
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -25,8 +42,12 @@ log = logging.getLogger(__name__)
 # 미들웨어는 모든 요청이 라우터보다 먼저 지나는 자리라, 기능 파일을 안 고치고 한 곳에서 요청 수신을 남긴다
 @app.middleware("http")
 async def log_request(request: Request, call_next):
+    req = uuid.uuid4().hex[:8]
+    request_id.set(req)  # 여기서 정하면 이 요청이 거치는 라우터·AI 호출·DB 저장 로그에 같은 번호가 붙는다
     log.info("request_received method=%s path=%s", request.method, request.url.path)
-    return await call_next(request)
+    response = await call_next(request)
+    response.headers["X-Request-ID"] = req  # 사용자가 오류를 알려 올 때 이 번호로 서버 로그를 바로 찾는다
+    return response
 
 
 # FastAPI는 JSON에 charset을 안 붙여 Safari 주소창이 한글을 깨뜨린다 — 모든 JSON 응답을 여기서 한 번에 utf-8로 밝힌다
