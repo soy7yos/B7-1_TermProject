@@ -51,21 +51,24 @@ B7-1 웹 기반 AI 챗봇 서비스 (Codyssey Term Project)
 
 ### `POST /chat`
 
-`Content-Type: application/json`으로 문자열 `message`를 보냅니다. 질문은 공백만으로 구성할 수 없으며 최대 1,000자입니다.
+`Content-Type: application/json`으로 문자열 `message`와, 이어서 물을 방이 있으면 `conversation_id`를 보냅니다. 질문은 공백만으로 구성할 수 없으며 최대 1,000자입니다.
 
 요청 예시
 
 ```json
-{"message": "비타민D 섭취 시점은 어떻게 확인하나요?"}
+{"message": "비타민D 섭취 시점은 어떻게 확인하나요?", "conversation_id": 3}
 ```
 
 성공 응답 예시 (`200 OK`)
 
 ```json
-{"answer": "제품의 섭취 안내를 먼저 확인해 보세요.\n\n참고용이며 정확한 판단은 약사 상담이 필요해요"}
+{"answer": "제품의 섭취 안내를 먼저 확인해 보세요.\n\n참고용이며 정확한 판단은 약사 상담이 필요해요", "conversation_id": 3}
 ```
 
-답변이 생성되면 질문과 답을 함께 저장합니다. 실패한 질문은 저장하지 않으며, 서버는 Gemini 호출을 자동으로 재시도하지 않습니다.
+- `conversation_id`를 빼면 새 대화방을 만들고 그 번호를 돌려줍니다. 방 제목은 첫 질문 앞 30자입니다. 화면은 받은 번호를 다음 질문에 넣어 같은 방에서 이어 묻습니다.
+- Gemini에는 같은 방의 최근 대화 5쌍만 문맥으로 넘깁니다. 새 방은 다른 방 내용을 모릅니다.
+- 답변이 생성되면 질문과 답을 함께 저장합니다. 실패한 질문은 저장하지 않고, 새 방도 만들어지지 않습니다. 서버는 Gemini 호출을 자동으로 재시도하지 않습니다.
+- 성공·실패와 관계없이 요청마다 `chat_requests`에 상태와 걸린 시간을 한 줄 남깁니다(질문 내용은 남기지 않음).
 
 #### 오류 응답
 
@@ -80,6 +83,7 @@ B7-1 웹 기반 AI 챗봇 서비스 (Codyssey Term Project)
 | `400` | `EMPTY_INPUT` | 질문이 비었거나 공백만 있는 경우 |
 | `400` | `TOO_LONG` | 질문이 1,000자를 초과한 경우 |
 | `401` | `AUTH_REQUIRED` | 로그인 세션이 없거나 유효하지 않은 경우 |
+| `404` | `NOT_FOUND` | `conversation_id`가 없는 방이거나 남의 방인 경우. 두 경우를 구분하지 않아 남의 방이 있는지도 알 수 없습니다 |
 | `429` | `AI_BUSY` | Gemini 사용 한도를 초과한 경우. 1분 뒤 다시 시도하도록 안내합니다. |
 | `500` | `DB_ERROR` | 대화 기록을 조회하거나 저장하는 중 DB 오류가 발생한 경우 |
 | `502` | `AI_ERROR` | Gemini 호출이 다른 이유로 실패했거나 답변이 비어 있는 경우 |
@@ -91,15 +95,37 @@ B7-1 웹 기반 AI 챗봇 서비스 (Codyssey Term Project)
 {"error": "AUTH_REQUIRED", "message": "로그인이 필요합니다."}
 ```
 
+### `GET /api/me/conversations`
+
+현재 사용자의 대화방 목록(사이드바)을 마지막 질문이 최근인 방부터 반환합니다. 방이 없으면 빈 배열(`[]`)입니다.
+
+성공 응답 예시 (`200 OK`)
+
+```json
+[
+  {"id": 3, "title": "비타민D 섭취 시점은 어떻게 확인하나요?", "updated_at": "2026-12-10T03:10:00Z"},
+  {"id": 1, "title": "이전 대화", "updated_at": "2026-12-08T02:00:00Z"}
+]
+```
+
 ### `GET /api/me/chats`
 
-요청 본문과 쿼리 매개변수 없이 호출합니다. 현재 사용자의 질문·답변 기록을 최신순으로 반환합니다. 기록이 없으면 `200 OK`와 빈 배열(`[]`)을 반환합니다.
+현재 사용자의 질문·답변 기록을 최신순으로 반환합니다. 기록이 없으면 `200 OK`와 빈 배열(`[]`)을 반환합니다. 쿼리 매개변수는 하나만 씁니다.
+
+| 요청 | 반환 |
+| --- | --- |
+| `GET /api/me/chats` | 내 전체 기록 |
+| `GET /api/me/chats?conversation_id=3` | 3번 방의 기록만 |
+| `GET /api/me/chats?q=비타민` | 모든 방에서 질문이나 답에 `비타민`이 들어간 기록, 최대 50개. 결과의 `conversation_id`로 그 방을 엽니다 |
+
+검색어의 `%`·`_`는 글자 그대로 찾습니다. SQL `LIKE`에서 두 글자는 "아무 글자"라는 뜻이라, 이스케이프하지 않으면 `%` 하나만 검색해도 모든 기록이 걸립니다.
 
 성공 응답 예시 (`200 OK`)
 
 ```json
 [
   {
+    "conversation_id": 3,
     "question": "비타민D 섭취 시점은 어떻게 확인하나요?",
     "answer": "제품의 섭취 안내를 먼저 확인해 보세요.\n\n참고용이며 정확한 판단은 약사 상담이 필요해요",
     "created_at": "2026-12-07T05:00:00Z"
@@ -109,7 +135,12 @@ B7-1 웹 기반 AI 챗봇 서비스 (Codyssey Term Project)
 
 `created_at`은 UTC 시각입니다. 응답은 `Z`로 끝나는 형식을 사용하고, 화면에서는 `new Date(created_at).toLocaleString('ko-KR')`로 표시합니다.
 
-DB 조회에 실패하면 `500 DB_ERROR`를 반환합니다. 로그인 세션이 없거나 유효하지 않으면 위 예시와 같은 `401 AUTH_REQUIRED` 응답을 반환합니다.
+| HTTP 상태 | `error` | 발생 조건 |
+| --- | --- | --- |
+| `400` | `BAD_QUERY` | `conversation_id`와 `q`를 함께 보낸 경우 |
+| `401` | `AUTH_REQUIRED` | 로그인 세션이 없거나 유효하지 않은 경우 |
+| `404` | `NOT_FOUND` | `conversation_id`가 없는 방이거나 남의 방인 경우 |
+| `500` | `DB_ERROR` | DB 조회에 실패한 경우 |
 
 ## DB 구조
 
@@ -171,7 +202,7 @@ erDiagram
 - 대화방이 생기기 전의 대화는 서버를 처음 다시 켤 때 사용자마다 "이전 대화" 방 하나로 옮겨집니다. DB 파일에 `PRAGMA user_version = 1`을 적어 두어 다시 켜도 한 번만 옮깁니다.
 - DB에 연결할 때마다 세 가지를 켭니다. `foreign_keys`는 없는 사용자·방을 가리키는 줄이 생기지 않게 하고, `journal_mode=WAL`은 쓰는 동안에도 읽기가 막히지 않게 하며, `busy_timeout=5000`은 두 요청이 동시에 저장할 때 바로 실패하지 않고 5초까지 기다리게 합니다.
 - `created_at`은 UTC이며 `2026-12-07T05:00:00Z` 형식입니다. 한국 시간보다 9시간 이릅니다. 화면은 `toLocaleString('ko-KR')`로 한국 시간으로 바꿔 보여 줍니다.
-- `GET /api/me/chats`는 로그인한 사용자의 `chats`만 `id` 큰 순(최신순)으로 돌려줍니다.
+- `GET /api/me/chats`는 로그인한 사용자의 `chats`만 `id` 큰 순(최신순)으로 돌려줍니다. `created_at`은 초 단위라 같은 초의 두 질문은 순서를 가를 수 없어 `id`로 정렬합니다.
 
 ## DB 확인 가이드
 
@@ -222,17 +253,18 @@ PYTHONUTF8=1 python -m sqlite3 chatbot.db < scripts/check_logs.sql
 
 ```
 브라우저  templates/chat.html · login.html + static/chat.js
-   │  폼 전송(가입·로그인) · fetch(POST /chat, GET /api/me/chats) · 세션 쿠키
+   │  폼 전송(가입·로그인) · fetch(POST /chat, GET /api/me/…) · 세션 쿠키
    ▼
 FastAPI  app/main.py  라우터 등록 · 미들웨어(요청 수신 로그, JSON charset) · 오류 처리기(401, 500)
-   ├─ pages.py    GET /                채팅 화면 (로그인 안 했으면 /login으로)
+   ├─ pages.py    GET /                       채팅 화면 (로그인 안 했으면 /login으로)
    ├─ auth.py     /signup /login /logout · get_current_user
-   ├─ chat.py     POST /chat           입력 검증 → 최근 5쌍 조회 → ask_ai → save_chat
-   └─ history.py  GET /api/me/chats    내 대화 최신순
+   ├─ chat.py     POST /chat                  방 확인 → 입력 검증 → 같은 방 최근 5쌍 → ask_ai → save_chat → 운영 기록
+   └─ history.py  GET /api/me/conversations   내 방 목록
+                  GET /api/me/chats           내 대화 · ?conversation_id 방별 · ?q 검색
         │                                  │
         ▼                                  ▼
    app/ai.py → Gemini API             app/db.py → chatbot.db (SQLite)
-   (30초 타임아웃)                     (users · chats)
+   (30초 타임아웃)                     (users · conversations · chats · chat_requests)
 ```
 
 | 파일 | 역할 |
@@ -240,12 +272,12 @@ FastAPI  app/main.py  라우터 등록 · 미들웨어(요청 수신 로그, JSO
 | `app/main.py` | 앱을 만들고 기능별 라우터를 등록만 합니다. 모든 요청이 지나는 미들웨어에서 요청 수신 로그를 남기고, DB 오류·로그인 필요를 API 약속 모양(`{"error", "message"}`)으로 바꿉니다 |
 | `app/pages.py` | 채팅 화면을 내줍니다. 로그인하지 않았으면 `/login`으로 보냅니다 |
 | `app/auth.py` | 가입·로그인·로그아웃, 비밀번호 해시, 세션 쿠키 확인(`get_current_user`) |
-| `app/chat.py` | 질문을 받아 검증하고, 최근 대화 5쌍과 함께 AI에 넘긴 뒤 답을 저장합니다 |
+| `app/chat.py` | 방이 내 것인지 확인하고, 질문을 검증하고, 같은 방의 최근 대화 5쌍과 함께 AI에 넘긴 뒤 답을 저장합니다. 요청마다 운영 기록을 남깁니다 |
 | `app/ai.py` | Gemini를 비동기로 호출한다(`client.aio` + `await`). 시간 초과·한도 초과·그 밖의 실패를 구분합니다 |
-| `app/history.py` | 로그인한 사용자의 대화만 돌려줍니다 |
-| `app/db.py` | 표를 만들고(`init_db`), 저장(`save_chat`)·조회(`get_chats`)합니다 |
+| `app/history.py` | 로그인한 사용자의 방 목록·대화·검색 결과만 돌려줍니다 |
+| `app/db.py` | 표를 만들고(`init_db`), 대화 저장(`save_chat`, 방이 없으면 같이 만듦)·조회(`get_chats`)·방 목록(`get_conversations`)·방 주인 확인(`is_my_conversation`)·검색(`search_chats`)·운영 기록(`save_chat_request`)을 맡습니다 |
 
-`POST /chat` 한 번의 흐름: 요청 수신 로그 → 로그인 확인 → 빈 입력·1,000자 검사(실패하면 AI를 부르지 않고 400) → 내 최근 대화 5쌍 조회 → Gemini 호출(30초) → 답을 받은 뒤에만 DB 저장 → `{"answer"}` 반환. AI가 실패하면 저장까지 가지 않으므로 실패한 질문은 기록에 남지 않습니다.
+`POST /chat` 한 번의 흐름: 요청 수신 로그 → 로그인 확인 → 방이 내 것인지 확인(아니면 404) → 빈 입력·1,000자 검사(실패하면 AI를 부르지 않고 400) → 같은 방의 최근 대화 5쌍 조회 → Gemini 호출(30초) → 답을 받은 뒤에만 DB 저장(새 방이면 이때 방도 만듦) → 운영 기록 한 줄 → `{"answer", "conversation_id"}` 반환. AI가 실패하면 저장까지 가지 않으므로 실패한 질문도, 빈 방도 남지 않습니다.
 
 기능마다 파일을 나눈 이유: 네 사람이 각자 자기 파일만 고치면 같은 줄을 동시에 고칠 일이 줄어듭니다. `main.py`는 등록만 하므로 거의 바뀌지 않습니다.
 
@@ -274,7 +306,7 @@ uvicorn app.main:app --reload
 
 http://127.0.0.1:8000 을 열면 로그인 화면이 나옵니다. 가입한 뒤 질문합니다. API는 http://127.0.0.1:8000/docs 에서 직접 호출할 수 있습니다. `chatbot.db`는 첫 실행 때 저장소 맨 위에 생깁니다.
 
-테스트: `python -m unittest tests.test_ai` (Mac은 `python3`). 진짜 Gemini와 로그인 없이 가짜 AI·테스트 사용자로 돕니다.
+테스트: `python -m unittest discover -s tests` (Mac은 `python3`). `tests/` 안의 `test_*.py`를 전부 찾아 돌리므로 테스트 파일이 늘어도 명령은 같습니다. 진짜 Gemini와 로그인 없이 가짜 AI·테스트 사용자로 돕니다.
 
 ### 서버 (AWS EC2, Ubuntu 24.04)
 
