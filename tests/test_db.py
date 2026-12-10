@@ -77,5 +77,53 @@ class MigrateTests(unittest.TestCase):
         self.assertEqual(tables, {"users", "chats", "conversations", "chat_requests"})
 
 
+class RoomTests(unittest.TestCase):
+    def setUp(self):
+        folder = self.enterContext(TemporaryDirectory())
+        self.enterContext(patch.object(db, "DB_PATH", Path(folder) / "test.db"))
+        db.init_db()
+        with closing(db.connect()) as conn, conn:
+            conn.execute("INSERT INTO users (id, username, password_hash) VALUES (1, 'a', 'h'), (2, 'b', 'h')")
+
+    def test_save_without_room_makes_new_room_titled_by_question(self):
+        room = db.save_chat(1, "  " + "가" * 40, "답")
+
+        self.assertEqual(db.get_conversations(1)[0]["title"], "가" * 30)
+        self.assertEqual(db.get_chats(1, conversation_id=room)[0]["conversation_id"], room)
+
+    def test_save_with_room_stays_in_that_room_and_moves_it_to_top(self):
+        first = db.save_chat(1, "q1", "a1")
+        second = db.save_chat(1, "q2", "a2")
+
+        self.assertEqual(db.save_chat(1, "q3", "a3", first), first)
+
+        self.assertEqual([r["question"] for r in db.get_chats(1, conversation_id=first)], ["q3", "q1"])
+        self.assertEqual([r["id"] for r in db.get_conversations(1)], [first, second])
+
+    def test_other_users_room_is_not_mine(self):
+        room = db.save_chat(1, "q", "a")
+
+        self.assertTrue(db.is_my_conversation(1, room))
+        self.assertFalse(db.is_my_conversation(2, room))
+        self.assertFalse(db.is_my_conversation(1, 999))
+        self.assertEqual(db.get_conversations(2), [])
+
+    def test_search_treats_percent_and_underscore_as_plain_letters(self):
+        db.save_chat(1, "흡수율 100%인가요?", "a")
+        db.save_chat(1, "비타민", "a")
+        db.save_chat(2, "남의 100%", "a")
+
+        self.assertEqual([r["question"] for r in db.search_chats(1, "%")], ["흡수율 100%인가요?"])
+        self.assertEqual(db.search_chats(1, "_"), [])
+        self.assertEqual([r["question"] for r in db.search_chats(1, "비타")], ["비타민"])
+
+    def test_search_returns_at_most_limit(self):
+        room = db.save_chat(1, "q", "a")
+        for i in range(db.SEARCH_LIMIT):
+            db.save_chat(1, f"q{i}", "a", room)
+
+        self.assertEqual(len(db.search_chats(1, "q")), db.SEARCH_LIMIT)
+
+
 if __name__ == "__main__":
     unittest.main()

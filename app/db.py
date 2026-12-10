@@ -76,28 +76,79 @@ COMMIT;
 """
 
 
-def save_chat(user_id, question, answer):
+TITLE_LENGTH = 30  # 방 제목 = 첫 질문 앞 30자
+SEARCH_LIMIT = 50  # 검색 결과 최대 개수 — 응답이 너무 커지지 않게
+
+
+def save_chat(user_id, question, answer, conversation_id=None):
+    # conversation_id가 없으면 방을 새로 만든다. 방과 대화를 한 번에 저장해서, 저장이 실패하면 빈 방도 남지 않는다
     # closing은 연결을 닫고, 안쪽 with conn은 끝나면 commit·에러면 rollback 한다
     try:
         with closing(connect()) as conn:
             with conn:
+                if conversation_id is None:
+                    conversation_id = conn.execute(
+                        "INSERT INTO conversations (user_id, title) VALUES (?, ?)",
+                        (user_id, question.strip()[:TITLE_LENGTH]),
+                    ).lastrowid
+                else:
+                    conn.execute(
+                        "UPDATE conversations SET updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = ?",
+                        (conversation_id,),
+                    )
                 cur = conn.execute(
-                    "INSERT INTO chats (user_id, question, answer) VALUES (?, ?, ?)",
-                    (user_id, question, answer),
+                    "INSERT INTO chats (user_id, conversation_id, question, answer) VALUES (?, ?, ?, ?)",
+                    (user_id, conversation_id, question, answer),
                 )
     except sqlite3.Error:
         # 질문 내용은 로그에 쓰지 않는다 — user_id로 DB에서 찾아볼 수 있고, 서버 로그에 개인 글이 쌓이지 않게
         log.exception("db_save_fail user_id=%s", user_id)  # exception은 원인(traceback)까지 같이 남긴다
         raise  # 응답 모양(500 DB_ERROR)은 main.py 처리기가 만든다
-    log.info("db_save_success user_id=%s chat_id=%s", user_id, cur.lastrowid)
+    log.info("db_save_success user_id=%s conversation_id=%s chat_id=%s", user_id, conversation_id, cur.lastrowid)
+    return conversation_id
 
 
-def get_chats(user_id, limit=None):
+def get_chats(user_id, limit=None, conversation_id=None):
+    # conversation_id가 없으면 내 전체 기록, 있으면 그 방만
     # id 순으로 정렬한다 — created_at은 초 단위라 같은 초에 두 번 물으면 순서가 섞인다
     with closing(connect()) as conn:
         rows = conn.execute(
-            "SELECT question, answer, created_at FROM chats"
-            " WHERE user_id = ? ORDER BY id DESC LIMIT ?",
-            (user_id, -1 if limit is None else limit),  # SQLite에서 LIMIT -1은 '제한 없음'
+            "SELECT conversation_id, question, answer, created_at FROM chats"
+            " WHERE user_id = ? AND (? IS NULL OR conversation_id = ?) ORDER BY id DESC LIMIT ?",
+            (user_id, conversation_id, conversation_id, -1 if limit is None else limit),  # SQLite에서 LIMIT -1은 '제한 없음'
+        ).fetchall()
+    return [dict(r) for r in rows]
+
+
+def get_conversations(user_id):
+    # 마지막 질문이 최근인 방부터. updated_at은 초 단위라, 같은 초면 마지막 대화 번호로 가른다
+    with closing(connect()) as conn:
+        rows = conn.execute(
+            "SELECT id, title, updated_at FROM conversations c WHERE user_id = ?"
+            " ORDER BY updated_at DESC, (SELECT MAX(id) FROM chats WHERE conversation_id = c.id) DESC",
+            (user_id,),
+        ).fetchall()
+    return [dict(r) for r in rows]
+
+
+def is_my_conversation(user_id, conversation_id):
+    # 없는 방과 남의 방을 똑같이 False로 — 남의 방이 있다는 사실도 알려 주지 않게(API는 둘 다 404)
+    with closing(connect()) as conn:
+        row = conn.execute(
+            "SELECT 1 FROM conversations WHERE id = ? AND user_id = ?", (conversation_id, user_id)
+        ).fetchone()
+    return row is not None
+
+
+def search_chats(user_id, q):
+    # LIKE에서 %는 '아무 글자', _는 '한 글자'라는 뜻이다. 앞에 \를 붙여 글자 그대로 찾게 한다
+    # 안 그러면 '%'만 검색해도 모든 기록이 걸린다. \ 자신도 먼저 바꿔야 사용자가 친 \가 표시로 읽히지 않는다
+    word = q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    pattern = f"%{word}%"
+    with closing(connect()) as conn:
+        rows = conn.execute(
+            "SELECT conversation_id, question, answer, created_at FROM chats WHERE user_id = ?"
+            " AND (question LIKE ? ESCAPE '\\' OR answer LIKE ? ESCAPE '\\') ORDER BY id DESC LIMIT ?",
+            (user_id, pattern, pattern, SEARCH_LIMIT),
         ).fetchall()
     return [dict(r) for r in rows]
