@@ -264,7 +264,11 @@ form.addEventListener("submit", async (event) => {
       loadRooms(); // 새 방이 생겼거나 방 순서가 바뀌었다
     } else {
       // 실패 응답은 {"error", "message"} 모양 — message를 보여 준다
-      showResult(bubble, data.message || "요청을 처리하지 못했습니다. 잠시 뒤 다시 시도해 주세요.", true);
+      // 1분에 10번 넘게 보내면 서버가 429 TOO_MANY_REQUESTS를 준다 — 잠시 뒤 다시 보내면 된다고 알려 준다
+      const text = data.error === "TOO_MANY_REQUESTS"
+        ? "질문을 너무 자주 보냈어요. 잠시 뒤 다시 보내 주세요."
+        : data.message || "요청을 처리하지 못했습니다. 잠시 뒤 다시 시도해 주세요.";
+      showResult(bubble, text, true);
       input.value = message; // 실패한 질문은 저장되지 않으니 다시 보낼 수 있게 돌려 둔다
       if (data.error === "NOT_FOUND") { // 그 사이 방이 없어졌다 — 다시 보내면 새 방으로 가게
         currentRoom = null;
