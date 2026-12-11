@@ -79,13 +79,13 @@
   - `q`의 `%`·`_`는 글자 그대로 찾는다. 화면에서 보낼 땐 `encodeURIComponent(q)`로 감싼다(안 그러면 `%`·`&`가 주소에서 깨진다)
   - `created_at`·`updated_at`은 UTC, `2026-12-07T05:00:00Z` 형식(DB 기본값이 이 모양). 화면에선 `new Date(created_at).toLocaleString('ko-KR')`
 - 함수
-  - `get_current_user(request) -> user_id` — 처음엔 임시로 1 반환, D가 교체
-  - `async def ask_ai(history, message) -> str` — 부를 땐 `await ask_ai(...)`. `history`는 `[(질문, 답), ...]`. 처음엔 고정 문장 반환, C가 교체. 실패 시 `AITimeout` / `AIBusy` / `AIError` 예외
+  - `get_current_user(request) -> user_id` — 세션 쿠키로 로그인한 사용자 번호, 없으면 401 `AUTH_REQUIRED`
+  - `async def ask_ai(history, message) -> str` — 부를 땐 `await ask_ai(...)`. `history`는 `[(질문, 답), ...]`. 실패 시 `AITimeout` / `AIBusy` / `AIError` 예외
     - 동기 호출을 쓰면 AI를 기다리는 동안 서버 전체가 멈춘다 → Gemini도 `client.aio`(비동기)로 부른다
-  - `save_chat(user_id, question, answer)` · `get_chats(user_id, limit=None)` — A
+  - `save_chat(user_id, question, answer, conversation_id=None) -> conversation_id`(방이 없으면 새로 만듦) · `get_chats(user_id, limit=None, conversation_id=None)` · `is_my_conversation(user_id, conversation_id)` · `get_conversations(user_id)` · `search_chats(user_id, q)` · `save_chat_request(user_id, conversation_id, status, latency_ms)`
 - 테이블: `users(id, username, password_hash, created_at, last_login_at)` · `conversations(id, user_id → users.id, title, created_at, updated_at)` · `chats(id, user_id → users.id, conversation_id → conversations.id, question, answer, created_at)` · `chat_requests(id, user_id, conversation_id, status, latency_ms, created_at)`
   - `chat_requests` — `POST /chat` 요청마다 한 줄(성공·실패 모두). `status`는 `ok` 또는 오류 코드. 질문 내용은 남기지 않는다
-  - `last_login_at` — 로그인 성공 때 UTC로 기록 (이열형, `feature/db-ops` 머지 뒤)
+  - `last_login_at` — 로그인 성공 때 UTC로 기록
 - 기능마다 라우터 파일을 따로 두고 `main.py`는 등록만 한다 (충돌 방지)
 - 화면에 사용자 입력·챗봇 답을 넣을 땐 `textContent`만 쓴다 (`innerHTML` 금지 — XSS)
 
