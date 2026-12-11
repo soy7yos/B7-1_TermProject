@@ -38,6 +38,25 @@ class MainAppTests(unittest.TestCase):
         self.assertEqual(self.client.get("/health").headers["cache-control"], "no-store")
         self.assertNotIn("cache-control", self.client.get("/login").headers)  # 화면 HTML엔 개인 데이터가 없다
 
+    def test_unknown_path_and_wrong_method_use_api_shape(self):
+        response = self.client.get("/nope")
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.json()["error"], "NOT_FOUND")
+
+        response = self.client.delete("/chat")
+        self.assertEqual(response.status_code, 405)
+        self.assertEqual(response.json()["error"], "METHOD_NOT_ALLOWED")
+        self.assertEqual(response.headers["allow"], "POST")
+
+        # 로그인 필요는 여전히 401 AUTH_REQUIRED — 더 구체적인 처리기가 먼저 잡는다
+        self.assertEqual(self.client.get("/api/me/chats").json()["error"], "AUTH_REQUIRED")
+
+    def test_unknown_page_in_browser_gets_html_with_home_link(self):
+        response = self.client.get("/nope", headers={"accept": "text/html"})
+        self.assertEqual(response.status_code, 404)
+        self.assertIn('href="/"', response.text)
+        self.assertEqual(response.headers["x-frame-options"], "DENY")
+
     def login(self):
         # 형식 검사는 로그인 확인 뒤라 로그인한 사용자로 보낸다 (로그인 안 하면 형식이 틀려도 401)
         app.dependency_overrides[get_current_user] = lambda: 1
