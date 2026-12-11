@@ -67,6 +67,73 @@ B7-1 웹 기반 AI 챗봇 서비스 (Codyssey Term Project)
 | ⑫ 새 대화방 문맥 분리 |  | [통과](docs/scenario/dh/12_새대화.png) |
 | ⑬ 검색 결과에서 원래 방 열기 |  | [통과](docs/scenario/dh/13_검색.png) |
 
+## 시스템 구조
+
+### 서버 구성
+
+```mermaid
+flowchart LR
+    U["사용자 브라우저"] -->|"HTTP :8000"| SG["AWS 보안 그룹<br/>8000 전체 · 22 관리자만"]
+    subgraph EC2["AWS EC2 · Ubuntu 24.04 · 서울 리전"]
+        SD["systemd chatbot 서비스<br/>죽으면 3초 뒤 재시작"] --> UV["uvicorn :8000"]
+        UV --> APP["FastAPI 앱 app/"]
+        ENV[".env<br/>키 2개 · 권한 600"] -.-> APP
+        APP --> DB[("chatbot.db<br/>SQLite")]
+        APP --> LOG["systemd 저널<br/>서버 로그"]
+        CRON["cron 매일 03시 KST"] --> BK["deploy/backup.sh"]
+        DB -.-> BK --> BKS[("backups/<br/>14일 보관")]
+    end
+    SG --> UV
+    APP -->|"30초 제한"| G["Google Gemini API"]
+    GH["GitHub 저장소"] -.->|"git pull로 반영"| APP
+```
+
+| 구성 요소 | 무엇으로 | 핵심 설정 | 자세히 |
+| --- | --- | --- | --- |
+| 서버 | AWS EC2, Ubuntu 24.04, 서울 리전 | 공인 IP로 외부 접속 | 실행 방법 · 서버 |
+| 접속 통제 | AWS 보안 그룹 | TCP 8000 전체, SSH 22 관리자 IP만 | 실행 방법 · 서버 |
+| 실행 관리 | systemd `chatbot` ([`deploy/chatbot.service`](deploy/chatbot.service)) | 죽으면 3초 뒤 재시작, 부팅 때 자동 시작, `ubuntu` 계정 | 실행 방법 · 서버 |
+| 웹 서버 | uvicorn | `0.0.0.0:8000` | 실행 방법 · 서버 |
+| 앱 | FastAPI | 기능별 라우터 파일 | 아래 코드 구성 |
+| DB | SQLite `chatbot.db` | WAL, `foreign_keys`, `busy_timeout=5000` | DB 구조 |
+| AI | Google Gemini `gemini-3.5-flash-lite` | 30초 타임아웃, 같은 방 최근 대화 5쌍 | API 명세 · `POST /chat` |
+| 설정·비밀값 | `.env` | `GEMINI_API_KEY`, `SESSION_SECRET_KEY` | 환경 변수 · 민감정보 관리 |
+| 로그 | systemd 저널 | `journalctl -u chatbot` | 로그 |
+| 백업 | cron + [`deploy/backup.sh`](deploy/backup.sh) | 매일 03시(KST), 14일 보관 | 백업과 복구 |
+| 반영 | GitHub → 서버 | 백업 → `git pull` → 서비스 재시작 | 실행 방법 · 서버 |
+
+### 코드 구성
+
+```
+브라우저  templates/chat.html · login.html + static/chat.js
+   │  폼 전송(가입·로그인) · fetch(POST /chat, GET /api/me/…) · 세션 쿠키
+   ▼
+FastAPI  app/main.py  라우터 등록 · 미들웨어(요청 번호·요청 수신 로그, JSON charset, 보안 헤더) · 오류 처리기(400, 401, 404·405, 500) · GET /health
+   ├─ pages.py    GET /                       채팅 화면 (로그인 안 했으면 /login으로)
+   ├─ auth.py     /signup /login /logout · get_current_user
+   ├─ chat.py     POST /chat                  속도 제한 → 방 확인 → 입력 검증 → 같은 방 최근 5쌍 → ask_ai → save_chat → 운영 기록
+   └─ history.py  GET /api/me/conversations   내 방 목록
+                  GET /api/me/chats           내 대화 · ?conversation_id 방별 · ?q 검색
+        │                                  │
+        ▼                                  ▼
+   app/ai.py → Gemini API             app/db.py → chatbot.db (SQLite)
+   (30초 타임아웃)                     (users · conversations · chats · chat_requests)
+```
+
+| 파일 | 역할 |
+| --- | --- |
+| `app/main.py` | 앱을 만들고 기능별 라우터를 등록만 합니다. 모든 요청이 지나는 미들웨어에서 요청 번호를 정하고 요청 수신 로그와 보안 헤더를 붙이고, 형식 오류·없는 주소·DB 오류·로그인 필요를 API 약속 모양(`{"error", "message"}`)으로 바꿉니다 |
+| `app/pages.py` | 채팅 화면을 내줍니다. 로그인하지 않았으면 `/login`으로 보냅니다 |
+| `app/auth.py` | 가입·로그인·로그아웃, 비밀번호 해시, 세션 쿠키 확인(`get_current_user`) |
+| `app/chat.py` | 1분 10번 속도 제한을 먼저 보고, 방이 내 것인지 확인하고, 질문을 검증하고, 같은 방의 최근 대화 5쌍과 함께 AI에 넘긴 뒤 답을 저장합니다. 요청마다 운영 기록을 남깁니다 |
+| `app/ai.py` | Gemini를 비동기로 호출합니다(`client.aio` + `await`). 시간 초과·한도 초과·그 밖의 실패를 구분합니다 |
+| `app/history.py` | 로그인한 사용자의 방 목록·대화·검색 결과만 돌려줍니다 |
+| `app/db.py` | 표를 만들고(`init_db`), 대화 저장(`save_chat`, 방이 없으면 같이 만듦)·조회(`get_chats`)·방 목록(`get_conversations`)·방 주인 확인(`is_my_conversation`)·검색(`search_chats`)·운영 기록(`save_chat_request`)을 맡습니다 |
+
+`POST /chat` 한 번의 흐름: 요청 수신 로그 → 로그인 확인 → 1분 10번 넘었는지 확인(넘으면 429) → 방이 내 것인지 확인(아니면 404) → 빈 입력·1,000자 검사(실패하면 AI를 부르지 않고 400) → 같은 방의 최근 대화 5쌍 조회 → Gemini 호출(30초) → 답을 받은 뒤에만 DB 저장(새 방이면 이때 방도 만듦) → 운영 기록 한 줄과 `chat_done` 로그 → `{"answer", "conversation_id"}` 반환. AI가 실패하면 저장까지 가지 않으므로 실패한 질문도, 빈 방도 남지 않습니다.
+
+기능마다 파일을 나눈 이유: 네 사람이 각자 자기 파일만 고치면 같은 줄을 동시에 고칠 일이 줄어듭니다. `main.py`는 기능 처리 없이 등록과 모든 요청에 공통인 일(로그·보안 헤더·오류 모양)만 맡아 거의 바뀌지 않습니다.
+
 ## API 명세
 
 ### `POST /chat`
@@ -171,6 +238,15 @@ B7-1 웹 기반 AI 챗봇 서비스 (Codyssey Term Project)
 ```bash
 curl http://<서버 주소>:8000/health
 ```
+
+### 없는 주소·허용되지 않는 방식
+
+모든 주소에 공통입니다.
+
+| HTTP 상태 | `error` | 발생 조건 |
+| --- | --- | --- |
+| `404` | `NOT_FOUND` | 없는 주소. 브라우저 주소창으로 연 경우엔 JSON 대신 처음 화면으로 가는 링크가 있는 안내 화면을 보여 줍니다 |
+| `405` | `METHOD_NOT_ALLOWED` | 주소는 있지만 허용되지 않는 방식으로 보낸 경우(예: `DELETE /chat`) |
 
 ### 모든 응답의 헤더
 
@@ -287,38 +363,6 @@ PYTHONUTF8=1 python -m sqlite3 chatbot.db < scripts/check_logs.sql
 | 4 | 성공한 요청의 평균·최대 응답 시간(ms) |
 | 5 | 요청이 많은 사용자 상위 5명 |
 | 6 | 사용자별 대화방 수와 대화 수 |
-
-## 시스템 구조
-
-```
-브라우저  templates/chat.html · login.html + static/chat.js
-   │  폼 전송(가입·로그인) · fetch(POST /chat, GET /api/me/…) · 세션 쿠키
-   ▼
-FastAPI  app/main.py  라우터 등록 · 미들웨어(요청 번호·요청 수신 로그, JSON charset, 보안 헤더) · 오류 처리기(400, 401, 500) · GET /health
-   ├─ pages.py    GET /                       채팅 화면 (로그인 안 했으면 /login으로)
-   ├─ auth.py     /signup /login /logout · get_current_user
-   ├─ chat.py     POST /chat                  속도 제한 → 방 확인 → 입력 검증 → 같은 방 최근 5쌍 → ask_ai → save_chat → 운영 기록
-   └─ history.py  GET /api/me/conversations   내 방 목록
-                  GET /api/me/chats           내 대화 · ?conversation_id 방별 · ?q 검색
-        │                                  │
-        ▼                                  ▼
-   app/ai.py → Gemini API             app/db.py → chatbot.db (SQLite)
-   (30초 타임아웃)                     (users · conversations · chats · chat_requests)
-```
-
-| 파일 | 역할 |
-| --- | --- |
-| `app/main.py` | 앱을 만들고 기능별 라우터를 등록만 합니다. 모든 요청이 지나는 미들웨어에서 요청 번호를 정하고 요청 수신 로그와 보안 헤더를 붙이고, 형식 오류·DB 오류·로그인 필요를 API 약속 모양(`{"error", "message"}`)으로 바꿉니다 |
-| `app/pages.py` | 채팅 화면을 내줍니다. 로그인하지 않았으면 `/login`으로 보냅니다 |
-| `app/auth.py` | 가입·로그인·로그아웃, 비밀번호 해시, 세션 쿠키 확인(`get_current_user`) |
-| `app/chat.py` | 1분 10번 속도 제한을 먼저 보고, 방이 내 것인지 확인하고, 질문을 검증하고, 같은 방의 최근 대화 5쌍과 함께 AI에 넘긴 뒤 답을 저장합니다. 요청마다 운영 기록을 남깁니다 |
-| `app/ai.py` | Gemini를 비동기로 호출합니다(`client.aio` + `await`). 시간 초과·한도 초과·그 밖의 실패를 구분합니다 |
-| `app/history.py` | 로그인한 사용자의 방 목록·대화·검색 결과만 돌려줍니다 |
-| `app/db.py` | 표를 만들고(`init_db`), 대화 저장(`save_chat`, 방이 없으면 같이 만듦)·조회(`get_chats`)·방 목록(`get_conversations`)·방 주인 확인(`is_my_conversation`)·검색(`search_chats`)·운영 기록(`save_chat_request`)을 맡습니다 |
-
-`POST /chat` 한 번의 흐름: 요청 수신 로그 → 로그인 확인 → 1분 10번 넘었는지 확인(넘으면 429) → 방이 내 것인지 확인(아니면 404) → 빈 입력·1,000자 검사(실패하면 AI를 부르지 않고 400) → 같은 방의 최근 대화 5쌍 조회 → Gemini 호출(30초) → 답을 받은 뒤에만 DB 저장(새 방이면 이때 방도 만듦) → 운영 기록 한 줄과 `chat_done` 로그 → `{"answer", "conversation_id"}` 반환. AI가 실패하면 저장까지 가지 않으므로 실패한 질문도, 빈 방도 남지 않습니다.
-
-기능마다 파일을 나눈 이유: 네 사람이 각자 자기 파일만 고치면 같은 줄을 동시에 고칠 일이 줄어듭니다. `main.py`는 기능 처리 없이 등록과 모든 요청에 공통인 일(로그·보안 헤더·오류 모양)만 맡아 거의 바뀌지 않습니다.
 
 ## 실행 방법
 
@@ -437,6 +481,7 @@ sudo systemctl start chatbot
 | --- | --- | --- |
 | `request_received method= path=` | `app/main.py` 미들웨어 | 요청을 받음 |
 | `request_invalid method= path= fields=` | `app/main.py` | 형식이 틀린 요청(`400 BAD_REQUEST`). 어느 칸이 틀렸는지만 남기고 보낸 값은 남기지 않음 |
+| `http_error status= method= path=` | `app/main.py` | 없는 주소(`404 NOT_FOUND`)나 허용되지 않는 방식(`405 METHOD_NOT_ALLOWED`)으로 온 요청 |
 | `db_error method= path=` | `app/main.py` | DB 오류로 `500 DB_ERROR`를 응답함, 원인(traceback) 포함. 조회 실패도 여기 남음 |
 | `ai_call_start` | `app/ai.py` | Gemini 호출 시작 |
 | `ai_call_success latency_ms=` | `app/ai.py` | 답을 받음, 걸린 시간 |

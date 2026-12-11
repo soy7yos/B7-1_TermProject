@@ -28,7 +28,8 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app import auth, chat, history, pages
 from app.db import connect, init_db
@@ -101,6 +102,27 @@ async def bad_request(request: Request, exc: RequestValidationError):
         status_code=400,
         content={"error": "BAD_REQUEST", "message": "요청 형식이 올바르지 않아요. 화면을 새로고침한 뒤 다시 시도해 주세요."},
     )
+
+
+# 없는 주소(404)·허용 안 된 방식(405)도 기본 {"detail"} 대신 약속 모양으로 — 로그인 필요(401)는 아래 더 구체적인 처리기가 먼저 잡는다
+HTTP_ERRORS = {
+    404: ("NOT_FOUND", "요청한 주소를 찾을 수 없어요."),
+    405: ("METHOD_NOT_ALLOWED", "이 주소에서 허용되지 않는 요청 방식이에요."),
+}
+NOT_FOUND_PAGE = (
+    '<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width">'
+    '<title>페이지를 찾을 수 없어요</title><p>페이지를 찾을 수 없어요. <a href="/">처음 화면으로</a></p></html>'
+)
+
+
+@app.exception_handler(StarletteHTTPException)
+async def http_error(request: Request, exc: StarletteHTTPException):
+    code, message = HTTP_ERRORS.get(exc.status_code, ("HTTP_ERROR", str(exc.detail)))
+    log.info("http_error status=%s method=%s path=%s", exc.status_code, request.method, request.url.path)
+    # 브라우저 주소창으로 없는 페이지를 열면 JSON 글자 대신 처음 화면으로 돌아갈 링크를 보여 준다
+    if exc.status_code == 404 and "text/html" in request.headers.get("accept", ""):
+        return HTMLResponse(NOT_FOUND_PAGE, status_code=404)
+    return JSONResponse(status_code=exc.status_code, content={"error": code, "message": message}, headers=exc.headers)
 
 
 @app.exception_handler(auth.AuthenticationRequired)
